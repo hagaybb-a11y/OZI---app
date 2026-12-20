@@ -3,6 +3,8 @@
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#9B8FF9"><link rel="icon" href="icon-512.png"><script src="native.js"></script>
 <meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+
 
 
 <title>OZI</title>
@@ -3547,8 +3549,10 @@ function formatDueDate(dt) {
   if(!dt) return '';
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(dt);
   const d = new Date(dateOnly ? dt+'T00:00:00' : dt);
-  const today = new Date(); if(dateOnly) today.setHours(0,0,0,0);
-  const diff = Math.ceil((d - today) / (1000*60*60*24));
+  const today = new Date();
+  // v9.133.1: count calendar days, not 24h blocks (a time later today used to read "מחר")
+  const d0=new Date(d.getFullYear(),d.getMonth(),d.getDate()),t0=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  const diff = Math.round((d0 - t0) / (1000*60*60*24));
   const time = dateOnly ? '' : d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
   const date = d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'});
   if(diff === 0) return `היום ${time}`;
@@ -6402,7 +6406,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.133';
+const OZI_VER='9.133.1';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -9479,7 +9483,7 @@ body.oz-dragging,body.oz-dragging *{-webkit-user-select:none!important;user-sele
   const anchor=$('moreTg')||$('dueDateField');anchor.parentNode.insertBefore(f,anchor);
   let cur='none';
   const paint=()=>{f.querySelectorAll('[data-a]').forEach(b=>b.classList.toggle('on',b.dataset.a===cur));
-    $('alertHint').textContent=(cur==='alarm'?'מצלצל עד שעוצרים. ':cur==='reminder'?'צליל אחד בזמן. ':'בלי התראה בזמן. ')+'יופעל באפליקציה הרשמית.'};
+    $('alertHint').textContent=(cur==='alarm'?'מצלצל עד שעוצרים. ':cur==='reminder'?'צליל אחד בזמן. ':'בלי התראה בזמן. ')+((()=>{try{return localStorage.getItem('ozi_native')!=null}catch(x){return false}})()?'':'פועל באפליקציה המותקנת בטלפון.')};
   f.querySelector('#alertSw').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;cur=cur===b.dataset.a?'none':b.dataset.a;paint()};
   const timed=()=>{const isR=$('routineFields')&&$('routineFields').style.display!=='none';
     if(isR)return !!$('routineTime')?.value;const v=$('dueDateFields')?.style.display!=='none'?$('dueDateInput')?.value:'';return /T\d/.test(v||'')};
@@ -13081,5 +13085,6 @@ setInterval(oziMorningCheck,10*60*1000);
   setInterval(()=>oziSlotCheck(),2*60e3);
 })();
 </script>
+</body></html>
 </body></html>
 <script src="native-late.js"></script>
