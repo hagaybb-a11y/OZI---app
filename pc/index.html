@@ -6402,7 +6402,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.132.1';
+const OZI_VER='9.132.2';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -13012,6 +13012,16 @@ setInterval(oziMorningCheck,10*60*1000);
     const n=document.createElement('div');n.className='wz-chat';n.style.cssText='font-size:var(--f12);color:var(--muted);margin:-4px 0 12px;line-height:1.5';
     n.textContent=chat?'אפשר גם פשוט לכתוב או לדבר עם OZI בצ\'אט, והוא יסדר בשבילך.':'הצ\'אט עם OZI (עוזר שמבוסס על Claude) יגיע בהמשך. כל השאר כבר עובד: משימות, שגרות, פרויקטים ותזכורות.';
     go.before(n)};
+})();
+</script>
+<script>
+// ══ v9.132.2: the chat screen came back half-height (the screen behind showed below it) after "פתח משימה" → edit → save. Its height is fitted to the visible area when the keyboard opens, but while the chat was hidden the keyboard closed and the height was never refitted. Now it refits every time the chat is shown, and a hidden chat drops the old height ══
+(function(){
+  const vv=window.visualViewport,cs=document.getElementById('chatScreen');if(!vv||!cs)return;
+  const fit=()=>{if(cs.style.display==='none'){cs.style.top='';cs.style.height='';return}cs.style.top=vv.offsetTop+'px';cs.style.height=vv.height+'px';cs.style.bottom='auto'};
+  vv.addEventListener('resize',()=>{if(cs.style.display==='none')fit()});
+  let was=cs.style.display;
+  new MutationObserver(()=>{const d=cs.style.display;if(d===was)return;was=d;fit();if(d!=='none'){setTimeout(fit,250);setTimeout(fit,700)}}).observe(cs,{attributes:true,attributeFilter:['style']});
 })();
 </script>
 
