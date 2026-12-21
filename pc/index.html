@@ -6406,7 +6406,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.133.1';
+const OZI_VER='9.133.3';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -6993,11 +6993,15 @@ function enhanceHeaders(){
   let raf=0;const frame=f=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(f)};
   const dropNb=()=>{if(!nb)return;nb.style.cssText=nb._sw||'';nb=null;nbName=null};
   // v9.132.1: the neighbors are drawn ahead of time, when the app is idle after each screen change, so a swipe starts moving at once (drawing them on the first finger move caused ~0.5s lag)
-  const fresh={};const pre=()=>{const c=cur();if(!c)return;const i=ORDER.indexOf(c);[ORDER[i-1],ORDER[i+1]].forEach(n=>{if(!n||mode==='h')return;try{R[n]&&R[n]();fresh[n]=Date.now()}catch(e){}})};
-  const idle=f=>window.requestIdleCallback?requestIdleCallback(f,{timeout:1500}):setTimeout(f,400);
-  const _g=go;go=function(...a){const r=_g.apply(this,a);setTimeout(()=>idle(pre),350);return r};setTimeout(()=>idle(pre),1500);
+  // v9.133.2: each neighbor is drawn in its own idle slot (shorter freezes), a swipe does not redraw a screen that is still fresh, and any save marks them stale
+  let fresh={};const ok=n=>fresh[n]&&Date.now()-fresh[n]<60000;const idle=f=>window.requestIdleCallback?requestIdleCallback(f,{timeout:2000}):setTimeout(f,400);
+  const pre=()=>{const c=cur();if(!c)return;const i=ORDER.indexOf(c);[ORDER[i-1],ORDER[i+1]].forEach(n=>{if(n&&!ok(n))idle(()=>{if(mode==='h'||ok(n))return;try{R[n]&&R[n]();fresh[n]=Date.now()}catch(e){}})})};
+  try{const _sv=save;save=function(...a){fresh={};return _sv.apply(this,a)}}catch(e){}
+  const RN={dash:'renderDash',tasks:'renderTasks',projects:'renderProjects',routines:'renderRoutines',more:'renderMore'};
+  const goQuick=to=>{const k=RN[to],f=window[k];if(!ok(to)||typeof f!=='function'){go(to);return}const old=Date.now()-fresh[to]>10000;window[k]=()=>{};try{go(to)}finally{window[k]=f}if(old)idle(()=>{if(mode!=='h'&&cur()===to)try{R[to]()}catch(e){}})};
+  const _g=go;go=function(...a){const c0=cur(),r=_g.apply(this,a);if(cur()&&cur()!==c0)fresh[c0]=Date.now();setTimeout(pre,400);return r};setTimeout(pre,1500);
   const showNb=name=>{if(nbName===name)return;dropNb();if(!name)return;const el=document.getElementById('panel-'+name);if(!el)return;
-    if(!fresh[name]||!el.childElementCount){try{R[name]&&R[name]();fresh[name]=Date.now()}catch(e){}}
+    if(!ok(name)||!el.childElementCount){try{R[name]&&R[name]();fresh[name]=Date.now()}catch(e){}}
     el._sw=el.style.cssText;nb=el;nbName=name;el.style.position='absolute';el.style.top='0';el.style.left='0';el.style.right='0';el.style.bottom='0';el.style.display='block';el.style.zIndex='1';el.style.willChange='transform'};
   document.addEventListener('touchstart',e=>{mode=null;panel=null;if(e.touches.length!==1||!cur()||blocked(e.target))return;const t=e.touches[0];sx=t.clientX;sy=t.clientY;dx=0;W=innerWidth;mode='?';panel=document.getElementById('panel-'+cur())},{passive:true});
   document.addEventListener('touchmove',e=>{
@@ -7011,12 +7015,13 @@ function enhanceHeaders(){
     if(mode!=='h'||!panel){mode=null;return}mode=null;cancelAnimationFrame(raf);const p=panel,to=nextOf(dx),n=nb;setTimeout(()=>{p.style.willChange=''},300);
     if(!to||!n||Math.abs(dx)<W*.22){tr(p,0,true);if(n)tr(n,dx>0?-W:W,true);setTimeout(()=>{p.style.transition='';dropNb()},260);return}
     const dir=dx>0?1:-1;tr(p,dir*W,true);tr(n,0,true);
-    setTimeout(()=>{p.style.transition='none';p.style.transform='';dropNb();go(to);void p.offsetWidth;p.style.transition=''},250);
+    setTimeout(()=>{p.style.transition='none';p.style.transform='';dropNb();goQuick(to);void p.offsetWidth;p.style.transition=''},250);
   };
   document.addEventListener('touchend',end,{passive:true});document.addEventListener('touchcancel',()=>{if(panel)tr(panel,0,true);if(nb){const n=nb;tr(n,dx>0?-W:W,true);setTimeout(dropNb,260)}mode=null},{passive:true});
   // clearer active tab on the phone bar: a rounded box around it
   const s=document.createElement('style');s.textContent=`@media (max-width:899px){.bnav button.on{background:var(--c1l)!important;color:var(--c1)!important;outline:1.5px solid rgba(155,143,249,.6);outline-offset:-4px;border-radius:14px}}
-  body{overflow-x:hidden}`;document.head.appendChild(s);
+  body{overflow-x:hidden}
+  .panels>.panel{touch-action:pan-y pinch-zoom}`;document.head.appendChild(s);
 })();
 // ══ v9.20: Bluetooth. After the mic is used over a car handsfree, Android keeps the "call" audio route for a moment; speech that starts right away can be lost. Wait until the mic has been off ~2.5s before speaking ══
 let dictIdleAt=0;
@@ -10469,7 +10474,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
     document.body.appendChild(o);L.querySelector('.on')?.scrollIntoView({block:'center'})};
   document.addEventListener('click',e=>{if(document.getElementById('selSheet'))return;
     const x=e.clientX,y=e.clientY;
-    const hit=[...document.querySelectorAll('select.modal-select:not([multiple]):not([disabled])')].find(s=>{if(!s.offsetParent)return false;const r=s.getBoundingClientRect();if(!(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom))return false;const t=document.elementFromPoint(x,y);return !t||t===s||s.contains(t)}); // v9.132: a select hidden under something else (the settings save bar) no longer steals the tap
+    const hit=[...document.querySelectorAll('select.modal-select:not([multiple]):not([disabled])')].find(s=>{if(!s.offsetParent)return false;const r=s.getBoundingClientRect();if(!(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom))return false;const t=document.elementFromPoint(x,y);return !t||t===s||s.contains(t)||t.contains(s)}); // v9.133.3: the select itself has pointer-events:none, so the hit test lands on its own parent; v9.132: a select hidden under something else (the settings save bar) no longer steals the tap
     if(hit){e.preventDefault();e.stopPropagation();oziSelOpen(hit)}},true);
 })();
 </script>
