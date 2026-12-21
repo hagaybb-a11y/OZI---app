@@ -6406,7 +6406,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.133.3';
+const OZI_VER='9.134';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -10315,7 +10315,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
   const _tr=todayRow;todayRow=function(t,o={}){
     if(!o.routine||!t||t.priority!=='routine')return _tr(t,o);
     const st=(t.rlog||{})[dayOf(t)]||'';const moved=t.moveTo&&t.moveTo.from===tdy()&&dPart(t.moveTo.to)!==tdy()?'away':t.moveTo&&dPart(t.moveTo.to)===tdy()?'here':'';
-    let h=_tr(t,{...o,time:moved==='here'?tPart(t.moveTo.to)+' · נדחה':moved==='away'?'נדחה ל'+fmt(t.moveTo.to):o.time});
+    let h=_tr(t,{...o,time:moved==='here'?tPart(t.moveTo.to)+(t.moveTo.from===tdy()?' · הוזז מ־'+(t.routine?.time||''):' · הועבר מיום '+HE[new Date(t.moveTo.from+'T12:00:00').getDay()]):moved==='away'?'נדחה ל'+fmt(t.moveTo.to):o.time});
     h=h.replace(/<div class="task-cb[^"]*"[^>]*>[^<]*<\/div>/,'');
     const s=st==='done'?'ok':st==='miss'?'no':moved==='away'?'mv':'';
     h=h.replace(/class="task-item [^"]*"/,`class="task-item ${s==='ok'?'rt-done':s==='no'?'rt-miss':''}"`);
@@ -12451,6 +12451,15 @@ ${txt.slice(0,12000)}`;
     evs=evs.filter(e=>e.status!=='cancelled'&&e.start&&e.start.dateTime);
     let ch=false;
     tasks.forEach(t=>{if(t.priority!=='routine'||!t.routine?.time||t.routine.dynamic)return;const l=calLinks['r'+t.id];if(!l||!l.eventId)return;
+      // v9.134: the whole series was moved in Google Calendar (every instance's original time is the same new hour) -> the routine takes that hour and length, instead of showing every day as postponed
+      {const own=evs.filter(e=>String(e.id||'').startsWith(l.eventId+'_')&&e.originalStartTime&&e.originalStartTime.dateTime);
+       if(own.length){const ot=String(own[0].originalStartTime.dateTime).slice(11,16);
+        if(/^\d\d:\d\d$/.test(ot)&&ot!==t.routine.time&&own.every(e=>String(e.originalStartTime.dateTime).slice(11,16)===ot)){
+          const e0=own.find(e=>String(e.start.dateTime).slice(11,16)===ot&&e.end&&e.end.dateTime);t.routine.time=ot;
+          if(e0){const d=Math.round((Date.parse(e0.end.dateTime)-Date.parse(e0.start.dateTime))/6e4);if(d>=5)t.routine.duration=d}
+          try{l.sig=routineSig(t);lsSet('cal_links',calLinks)}catch(e){}
+          if(t.moveTo&&dp(t.moveTo.to)===t.moveTo.from&&String(t.moveTo.to).slice(11,16)===ot){const f=t.moveTo.from;delete t.moveTo;if(t.rlog&&t.rlog[f]==='moved')delete t.rlog[f]}
+          ch=true;try{oziLogErr&&oziLogErr('cal-series-adopt',t.name+' -> '+ot)}catch(e){}}}}
       const mv={},home={};evs.forEach(e=>{if(!String(e.id||'').startsWith(l.eventId+'_'))return;const from=fromId(e.id);if(!from)return;
         const sd=String(e.start.dateTime);const to=sd.slice(0,10)+'T'+sd.slice(11,16);
         if(dp(to)!==from||sd.slice(11,16)!==t.routine.time)mv[from]=to;else home[from]=1});
