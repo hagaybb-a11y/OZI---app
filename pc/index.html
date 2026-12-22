@@ -6406,7 +6406,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.134';
+const OZI_VER='9.136.1';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -10315,7 +10315,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
   const _tr=todayRow;todayRow=function(t,o={}){
     if(!o.routine||!t||t.priority!=='routine')return _tr(t,o);
     const st=(t.rlog||{})[dayOf(t)]||'';const moved=t.moveTo&&t.moveTo.from===tdy()&&dPart(t.moveTo.to)!==tdy()?'away':t.moveTo&&dPart(t.moveTo.to)===tdy()?'here':'';
-    let h=_tr(t,{...o,time:moved==='here'?tPart(t.moveTo.to)+(t.moveTo.from===tdy()?' · הוזז מ־'+(t.routine?.time||''):' · הועבר מיום '+HE[new Date(t.moveTo.from+'T12:00:00').getDay()]):moved==='away'?'נדחה ל'+fmt(t.moveTo.to):o.time});
+    let h=_tr(t,{...o,time:moved==='here'?tPart(t.moveTo.to)+(t.moveTo.from===tdy()?' · הוזז מ־'+(t.__ot||t.routine?.time||''):' · הועבר מיום '+HE[new Date(t.moveTo.from+'T12:00:00').getDay()]):moved==='away'?'נדחה ל'+fmt(t.moveTo.to):o.time});
     h=h.replace(/<div class="task-cb[^"]*"[^>]*>[^<]*<\/div>/,'');
     const s=st==='done'?'ok':st==='miss'?'no':moved==='away'?'mv':'';
     h=h.replace(/class="task-item [^"]*"/,`class="task-item ${s==='ok'?'rt-done':s==='no'?'rt-miss':''}"`);
@@ -10386,8 +10386,8 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
 // ══ v9.85.2: a routine moved to later today takes its new place in Today's schedule (sorted by the new hour, not folded into "already passed") ══
 (function(){
   const _rt=renderToday;renderToday=function(...a){const d=ymd(new Date()),keep=[];
-    try{tasks.forEach(t=>{if(t.priority==='routine'&&t.moveTo&&dPart(t.moveTo.to)===d&&t.routine&&tPart(t.moveTo.to)){keep.push([t,t.routine.time]);t.routine.time=tPart(t.moveTo.to)}})}catch(e){}
-    try{return _rt.apply(this,a)}finally{keep.forEach(([t,v])=>t.routine.time=v)}};
+    try{tasks.forEach(t=>{if(t.priority==='routine'&&t.moveTo&&dPart(t.moveTo.to)===d&&t.routine&&tPart(t.moveTo.to)){keep.push([t,t.routine.time]);Object.defineProperty(t,'__ot',{value:t.routine.time,configurable:true,enumerable:false,writable:true});t.routine.time=tPart(t.moveTo.to)}})}catch(e){}
+    try{return _rt.apply(this,a)}finally{keep.forEach(([t,v])=>{t.routine.time=v;delete t.__ot})}};
 })();
 </script>
 <script>
@@ -12470,8 +12470,8 @@ ${txt.slice(0,12000)}`;
       const k=Object.keys(nw).find(f=>f===d0)||Object.keys(nw).find(f=>dp(nw[f])===d0);
       if(k){const st=(t.rlog||{})[k];if(st==='done'||st==='miss')return;
         if(!(t.moveTo&&t.moveTo.from===k&&t.moveTo.to===nw[k])){t.moveTo={from:k,to:nw[k]};if(k<=d0){t.rlog=t.rlog||{};t.rlog[k]='moved'}ch=true}}
-      else if(t.moveTo&&home[t.moveTo.from]){ // the calendar shows it back in place
-        const f=t.moveTo.from;delete t.moveTo;if(t.rlog&&t.rlog[f]==='moved')delete t.rlog[f];ch=true}});
+      else if(t.moveTo&&(home[t.moveTo.from]||(nw[t.moveTo.from]&&nw[t.moveTo.from]!==t.moveTo.to)||(t.moveTo.from<d0&&dp(t.moveTo.to)===d0&&!nw[t.moveTo.from]))){ // v9.136.1: the calendar shows it back in place, or moved it again to another day
+        const f=t.moveTo.from;const back=!!home[f];delete t.moveTo;if(back&&t.rlog&&t.rlog[f]==='moved')delete t.rlog[f];ch=true}});
     if(ch){save();try{rerenderCurrent()}catch(e){}try{if(document.getElementById('panel-today')?.classList.contains('active'))renderToday()}catch(e){}}
   }catch(e){oziLogErr&&oziLogErr('cal-moved-week',e)}finally{busy=false}};
   window.oziSyncCalMoves=()=>sync();
@@ -13097,6 +13097,78 @@ setInterval(oziMorningCheck,10*60*1000);
   (async()=>{try{await oziDbReady}catch(e){}setTimeout(()=>oziSlotCheck(),6000)})();
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(()=>oziSlotCheck(),4000)});
   setInterval(()=>oziSlotCheck(),2*60e3);
+})();
+</script>
+<script>
+// ══ v9.135 (the user: every change made in Google Calendar must reach OZI). Besides moved occurrences (v9.121) and a moved series (v9.134): a renamed series renames the routine, changed weekdays change the routine's days, an occurrence deleted in Google is skipped in OZI (t.calSkip), and a deleted series asks whether to delete the routine too ══
+(function(){
+  const td=()=>ymd(new Date());
+  const fromId=id=>{const m=String(id).match(/_(\d{8})(?:T(\d{6})Z)?$/);if(!m)return null;
+    if(!m[2])return m[1].slice(0,4)+'-'+m[1].slice(4,6)+'-'+m[1].slice(6,8);
+    return ymd(new Date(Date.UTC(+m[1].slice(0,4),+m[1].slice(4,6)-1,+m[1].slice(6,8),+m[2].slice(0,2),+m[2].slice(2,4))))};
+  const cleanT=s=>String(s||'').replace(/^[^\p{L}\d]+/u,'').split('\n')[0].trim();
+  const bydays=rec=>{const r=(rec||[]).find(x=>/^RRULE:/.test(x));const m=r&&r.match(/BYDAY=([A-Z,]+)/);return m?m[1].split(',').map(x=>DOW.indexOf(x)).filter(x=>x>=0).sort():null};
+  const WEEKLY=['daily','weekly','biweekly','triweekly'];
+  // skipped occurrences: the routine is not on that day
+  const _rfd=routinesForDay;routinesForDay=function(base){const l=_rfd.apply(this,arguments);try{const d=ymd(base||new Date());return l.filter(t=>!(t&&t.calSkip&&t.calSkip[d]))}catch(e){return l}};
+  let busy=false,last=0;const asked=new Set();
+  const run=async(force)=>{if(busy||typeof oziMcp==='undefined'||!oziMcp)return;if(!force&&Date.now()-last<55*60e3)return;busy=true;last=Date.now();
+    try{const d0=td(),d1=addDays(d0,8);let ch=false,linkCh=false;
+      const rts=tasks.filter(t=>t.priority==='routine'&&t.routine?.time&&!t.routine.dynamic&&calLinks['r'+t.id]?.eventId);
+      rts.forEach(t=>{if(t.calSkip){Object.keys(t.calSkip).forEach(k=>{if(k<d0){delete t.calSkip[k];ch=true}});if(!Object.keys(t.calSkip).length)delete t.calSkip}});
+      let evs=[];try{let tok='',n=0;do{const p=pay(await gcall(GCAL,'list_events',{startTime:d0+'T00:00:00',endTime:d1+'T00:00:00',orderBy:'startTime',pageSize:250,...(tok?{pageToken:tok}:{})}));evs=evs.concat(p.events||[]);tok=p.nextPageToken||''}while(tok&&++n<4)}catch(e){evs=null}
+      let gets=0;
+      for(const t of rts){const l=calLinks['r'+t.id];let s=null,gone=false;
+        try{const p=pay(await gcall(GCAL,'get_event',{eventId:l.eventId}));s=p.event||p;if(s.status==='cancelled')gone=true}catch(e){if(/404|not ?found|deleted|gone/i.test(String(e&&e.message||e)))gone=true;else continue}
+        // the link may have been replaced meanwhile (another device recreated the series)
+        const now=(lsJ('cal_links',{})||{})['r'+t.id];if(now&&now.eventId&&now.eventId!==l.eventId)continue;
+        if(gone){if(asked.has(t.id))continue;asked.add(t.id);
+          const del=await uiDialog(`הסדרה "${t.name}" נמחקה ביומן Google.\nלמחוק גם את השגרה ב־OZI?`,{ok:'מחק את השגרה',cancel:'השאר והחזר ליומן'});
+          if(del){l.autoDelete=true;lsSet('cal_links',calLinks);oziDeleteTask(t.id)}else{delete calLinks['r'+t.id];lsSet('cal_links',calLinks);ch=true}
+          continue}
+        // rename
+        const nm=cleanT(s.summary);if(nm&&nm!==t.name){t.name=nm;ch=true;linkCh=true}
+        // weekdays
+        if(WEEKLY.includes(t.routine.freq||'daily')){const g=bydays(s.recurrence);const rr=typeof routineRule==='function'?routineRule(t):null;const exp=rr?bydays([rr.rule]):null;
+          if(g&&exp&&g.join()!==exp.join()){const fri=(t.routine.days||[]).includes(5)&&!exp.includes(5);t.routine.days=fri&&!g.includes(5)?g.concat(5).sort():g;if(t.routine.freq==='daily'&&g.length<3)t.routine.freq='weekly';ch=true;linkCh=true}}
+        if(linkCh){try{l.sig=routineSig(t)}catch(e){}lsSet('cal_links',calLinks);linkCh=false}
+        // occurrences deleted in Google: expected on a day, nothing there, and the instance itself says cancelled
+        if(evs&&gets<4){for(let i=0;i<8&&gets<4;i++){const d=addDays(d0,i);if(t.calSkip&&t.calSkip[d])continue;
+          let on=false;try{on=_rfd(new Date(d+'T12:00:00')).includes(t)}catch(e){}if(!on)continue;
+          if(evs.some(e=>String(e.id||'').startsWith(l.eventId+'_')&&fromId(e.id)===d))continue;
+          gets++;try{const p=pay(await gcall(GCAL,'get_event',{eventId:instanceId(l.eventId,d,t.routine.time)}));const e=p.event||p;
+            if(e.status==='cancelled'){t.calSkip=t.calSkip||{};t.calSkip[d]=1;if(t.moveTo&&t.moveTo.from===d)delete t.moveTo;ch=true}}catch(e){}}}
+        // an occurrence restored in Google
+        if(evs&&t.calSkip)Object.keys(t.calSkip).forEach(d=>{if(evs.some(e=>String(e.id||'').startsWith(l.eventId+'_')&&fromId(e.id)===d)){delete t.calSkip[d];ch=true}})}
+      if(ch){save();try{rerenderCurrent()}catch(e){}try{if(document.getElementById('panel-today')?.classList.contains('on'))renderToday()}catch(e){}}
+    }catch(e){oziLogErr&&oziLogErr('cal-series',e)}finally{busy=false}};
+  window.oziSyncCalSeries=run;
+  (async()=>{try{await oziDbReady}catch(e){}setTimeout(()=>run(true),20000)})();
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(()=>run(),5000)});
+  setInterval(()=>{if(!document.hidden)run()},15*60e3);
+})();
+</script>
+<script>
+// ══ v9.136: the chat can search Gmail (the user: "יש את מעבד המיילים" but the chat said it has no mail access). read_plan got a "mail" field (16-tool cap): Gmail search → subject, sender, date, snippet, link. Only what the connector returns: the start of each mail, not the full body ══
+(function(){
+  const rp=OZI_TOOLS.find(t=>t.name==='read_plan');if(!rp)return;
+  rp.description+=' גם מחפש מיילים ב־Gmail: mail = מילות חיפוש (או שאילתת Gmail, למשל subject:יריד newer_than:30d). מחזיר נושא, שולח, תאריך ותחילת המייל.';
+  rp.inputSchema.properties.mail={type:'string',description:'חיפוש מיילים: מילות מפתח מהנושא או מהתוכן, או שאילתת Gmail'};
+  const ex=rp.execute;
+  const cl=s=>String(s||'').replace(/\s+/g,' ').trim();
+  rp.execute=async function(x){
+    if(!x||!x.mail)return ex.call(this,x);
+    const q=String(x.mail).trim();
+    const run=async query=>{const p=pay(await gcall(GMAIL,'search_threads',{query,pageSize:8,view:'THREAD_VIEW_MINIMAL'}));
+      return (p.threads||[]).map(t=>{const m=(t.messages||[]).at(-1)||{};return{subject:cl(m.subject),from:cl(m.sender),date:cl(m.date),snippet:cl(m.snippet||t.snippet).slice(0,500),link:m.viewUrl||t.viewUrl||''}})};
+    let r=[];
+    try{r=await run(q);
+      if(!r.length&&!/[:"]/.test(q)){const w=q.replace(/[!?.,"'״׳]/g,' ').split(/\s+/).filter(s=>s.length>1).slice(0,4);if(w.length)r=await run(w.join(' '))}
+    }catch(e){oziLogErr('chat-mail',e);throw new Error('אין גישה ל־Gmail כרגע: '+(e?.message||e))}
+    const sug=(typeof mailSuggestions!=='undefined'?mailSuggestions:[]).filter(s=>r.some(m=>m.subject&&cl(s.subject||s.mail?.subject).includes(m.subject.slice(0,20)))).map(s=>({name:s.name,dueDate:s.dueDate||'',invite:s.invite||null}));
+    return{mails:r,note:r.length?'זה רק תחילת כל מייל (snippet). אם התאריך, השעה או המקום לא מופיעים בו, אמור זאת ושאל, ואל תנחש.':'לא נמצאו מיילים. נסה מילים אחרות או שאל את המשתמש.',...(sug.length?{mail_processor:sug}:{})};
+  };
+  if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function(){return _q()+`\n\n=== מיילים ===\nיש לך גישה לתיבת ה־Gmail של ${oziName()}: read_plan עם mail. כשהוא מזכיר מייל (נושא, שולח, "קיבלתי מייל על..."), חפש אותו בעצמך לפני שאתה שואל, ופעל לפי מה שמצאת (למשל אירוע ביומן או משימה). אל תגיד שאין לך גישה למיילים.`}}
 })();
 </script>
 </body></html>
