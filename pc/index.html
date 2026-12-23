@@ -5084,7 +5084,13 @@ async function runCalSync(){
     for(const [key,link] of Object.entries(calLinks)){
       if(!key.startsWith('r')||!link.eventId)continue;
       const t=tasks.find(x=>'r'+x.id===key&&x.priority==='routine');
-      if(!t){if(link.autoDelete||await uiConfirm('שגרה נמחקה מ־OZI. למחוק גם את האירוע החוזר שלה ביומן Google?')){try{await gcall(GCAL,'delete_event',{eventId:link.eventId,notificationLevel:'NONE'})}catch(e){}}delete calLinks[key];continue}
+      if(!t){ // v9.136.3 (the user: "which routine is it?"): the question names the routine, its days and hour; a series that is already gone is just unlinked
+        if(!link.autoDelete){let ev=null,gone=false;try{const p=pay(await gcall(GCAL,'get_event',{eventId:link.eventId}));ev=p.event||p;if(ev.status==='cancelled')gone=true}catch(e){if(/404|not ?found|deleted/i.test(String(e&&e.message||e)))gone=true}
+          if(gone){delete calLinks[key];continue}
+          const nm=clean(ev?.summary||'').split('\n')[0]||'ללא שם';const st=ev?.start?.dateTime?String(ev.start.dateTime).slice(11,16):'';
+          const dd=(()=>{const r=(ev?.recurrence||[]).find(x=>/BYDAY=/.test(x));const m=r&&r.match(/BYDAY=([A-Z,]+)/);return m?m[1].split(',').map(x=>['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'][DOW.indexOf(x)]||'').join(' '):''})();
+          if(!(await uiConfirm(`השגרה "${nm}"${dd||st?' ('+[dd,st].filter(Boolean).join(' · ')+')':''} נמחקה מ־OZI, אבל הסדרה שלה עדיין ביומן Google.\nלמחוק גם אותה מהיומן?`))){delete calLinks[key];continue}}
+        try{await gcall(GCAL,'delete_event',{eventId:link.eventId,notificationLevel:'NONE'})}catch(e){}delete calLinks[key];continue}
       if(link.sig!==routineSig(t)){ // the connector can't change a recurrence, so the routine's own event is replaced
         try{await gcall(GCAL,'delete_event',{eventId:link.eventId,notificationLevel:'NONE'})}catch(e){}
         calLinks[key]={eventId:await createRoutineEvent(t),sig:routineSig(t)};
@@ -6406,7 +6412,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.136.1';
+const OZI_VER='9.136.4';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -6525,6 +6531,7 @@ async function dedupeRoutineSeries(force){
   const gone=new Set();
   for(const e of evs){
     const sid=e.recurringEventId;if(!sid||linked.has(sid)||gone.has(sid))continue;
+    if(e.created&&Date.now()-Date.parse(e.created)<48*3600e3)continue; // v9.136.4: a series made in the last 48h may belong to another device whose link hasn't reached this one yet
     if(!/^נוצר מ־OZI · שגרה/.test(String(e.description||'')))continue;
     if(!names.has(e.summary))continue;
     gone.add(sid);
@@ -13122,7 +13129,14 @@ setInterval(oziMorningCheck,10*60*1000);
         try{const p=pay(await gcall(GCAL,'get_event',{eventId:l.eventId}));s=p.event||p;if(s.status==='cancelled')gone=true}catch(e){if(/404|not ?found|deleted|gone/i.test(String(e&&e.message||e)))gone=true;else continue}
         // the link may have been replaced meanwhile (another device recreated the series)
         const now=(lsJ('cal_links',{})||{})['r'+t.id];if(now&&now.eventId&&now.eventId!==l.eventId)continue;
-        if(gone){if(asked.has(t.id))continue;asked.add(t.id);
+        if(gone){
+          // v9.136.4 (the user got "the series was deleted" although OZI itself had replaced it): first look for the series that replaced it, an OZI routine series with the same name, and adopt it silently
+          const rep=(evs||[]).find(e=>e.recurringEventId&&e.recurringEventId!==l.eventId&&/^נוצר מ־OZI · שגרה/.test(String(e.description||''))&&cleanT(e.summary)===t.name);
+          if(rep){calLinks['r'+t.id]={...l,eventId:rep.recurringEventId};delete calLinks['r'+t.id].goneAt;lsSet('cal_links',calLinks);try{oziLogErr&&oziLogErr('cal-adopt',t.name+' '+l.eventId+'→'+rep.recurringEventId)}catch(e){}continue}
+          // another device may still be syncing its new link: ask only if the series is still gone 30 minutes later
+          if(!l.goneAt){l.goneAt=Date.now();lsSet('cal_links',calLinks);last=0;setTimeout(()=>run(true),31*60e3);continue}
+          if(Date.now()-l.goneAt<30*60e3)continue;
+          if(asked.has(t.id))continue;asked.add(t.id);
           const del=await uiDialog(`הסדרה "${t.name}" נמחקה ביומן Google.\nלמחוק גם את השגרה ב־OZI?`,{ok:'מחק את השגרה',cancel:'השאר והחזר ליומן'});
           if(del){l.autoDelete=true;lsSet('cal_links',calLinks);oziDeleteTask(t.id)}else{delete calLinks['r'+t.id];lsSet('cal_links',calLinks);ch=true}
           continue}
@@ -13169,6 +13183,25 @@ setInterval(oziMorningCheck,10*60*1000);
     return{mails:r,note:r.length?'זה רק תחילת כל מייל (snippet). אם התאריך, השעה או המקום לא מופיעים בו, אמור זאת ושאל, ואל תנחש.':'לא נמצאו מיילים. נסה מילים אחרות או שאל את המשתמש.',...(sug.length?{mail_processor:sug}:{})};
   };
   if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function(){return _q()+`\n\n=== מיילים ===\nיש לך גישה לתיבת ה־Gmail של ${oziName()}: read_plan עם mail. כשהוא מזכיר מייל (נושא, שולח, "קיבלתי מייל על..."), חפש אותו בעצמך לפני שאתה שואל, ופעל לפי מה שמצאת (למשל אירוע ביומן או משימה). אל תגיד שאין לך גישה למיילים.`}}
+})();
+</script>
+<script>
+// ══ v9.136.2: chat input and keyboard on the phone app. (1) The text field shrank to a thin line: resize() ran while the chat was hidden (dictation in voice mode), measured 0 and kept that height. Now a hidden field drops its height, and the field is re-measured when the chat shows. (2) In the installed app the page itself is resized by the keyboard (interactive-widget=resizes-content), so the chat simply fills the screen above the keyboard instead of being moved by hand, and its header stays on top; the old fitting stays only where the page was not resized ══
+(function(){
+  const _rs=resize;resize=function(el){if(!el)return;if(el.offsetParent===null){el.style.height='';return}return _rs(el)};
+  const cs=document.getElementById('chatScreen'),vv=window.visualViewport;if(!cs)return;
+  const refit=()=>{const i=document.getElementById('inp');if(i&&i.offsetParent)_rs(i)};
+  let was=cs.style.display;
+  new MutationObserver(()=>{const d=cs.style.display;if(d!==was){was=d;if(d!=='none')setTimeout(refit,50)}}).observe(cs,{attributes:true,attributeFilter:['style']});
+  if(!window.OZI_NATIVE||!vv)return;
+  document.querySelectorAll('meta[name=viewport]').forEach(m=>{if(!/interactive-widget/.test(m.content))m.content+=',interactive-widget=resizes-content'});
+  const resized=()=>Math.abs(innerHeight-vv.height)<40&&vv.offsetTop<2;
+  const pin=()=>{if(cs.style.display==='none'||!resized())return;if(cs.style.top!=='0px'||cs.style.height!==''||cs.style.bottom!=='0px'){cs.style.top='0px';cs.style.height='';cs.style.bottom='0px'}};
+  vv.addEventListener('resize',()=>{pin();setTimeout(pin,120)});vv.addEventListener('scroll',pin);
+  new MutationObserver(pin).observe(cs,{attributes:true,attributeFilter:['style']});
+  addEventListener('resize',pin);
+  // keep the header on top: the v9.29.1 move of the header down next to the keyboard is only for the claude.ai page, which slides up
+  const inp=document.getElementById('inp');if(inp)inp.addEventListener('focus',()=>setTimeout(()=>{[...cs.children].forEach(c=>{c.style.order=''});const h=cs.firstElementChild;if(h)h.style.borderTop=''},0));
 })();
 </script>
 </body></html>
