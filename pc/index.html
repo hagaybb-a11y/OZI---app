@@ -5283,7 +5283,7 @@ function routinesForDay(base){
   const dow=base.getDay(); if(dow===6) return [];
   return tasks.filter(t=>t.priority==='routine'&&t.routine&&t.routine.time).filter(t=>{
     const r=t.routine, days=r.days&&r.days.length?r.days:[0,1,2,3,4,5];
-    if(r.freq==='daily')return true;
+    if(r.freq==='daily')return !(r.days&&r.days.length)||r.days.includes(dow); // v9.137.1: a daily routine with chosen days is not on the other days (a Sun-Thu routine reminded on Friday)
     if(r.freq==='weekly'||r.freq==='biweekly')return days.includes(dow);
     if(r.freq==='triweekly')return days.includes(dow)&&triOk(r,base);
     if(r.freq==='monthly')return r.nth?nthOk(r,base):r.dayOfMonth?base.getDate()===r.dayOfMonth:false;
@@ -6412,7 +6412,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.136.4';
+const OZI_VER='9.137.1';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -13203,6 +13203,39 @@ setInterval(oziMorningCheck,10*60*1000);
   // keep the header on top: the v9.29.1 move of the header down next to the keyboard is only for the claude.ai page, which slides up
   const inp=document.getElementById('inp');if(inp)inp.addEventListener('focus',()=>setTimeout(()=>{[...cs.children].forEach(c=>{c.style.order=''});const h=cs.firstElementChild;if(h)h.style.borderTop=''},0));
 })();
+</script>
+<script>
+// ══ v9.137: (1) the usage-limit message says the real reason and what to do; (2) before saying an item doesn't exist, the chat searches tasks by meaning and the calendar by words; (3) short follow-ups are read in the context of the previous turns ══
+(function wrap(n){if(!oziSample){if(n<60)setTimeout(()=>wrap(n+1),500);return}
+  const s=oziSample;const f=async function(...a){try{return await s.apply(this,a)}catch(e){if(e&&e.code==='rate_limited'){window._oziLimit={msg:String(e.message||''),at:Date.now()};try{oziLogErr('chat-limit',e.message||'rate_limited')}catch(x){}}throw e}};
+  Object.assign(f,s);oziSample=f;})(0);
+window.oziLimitText=function(m){m=String(m||'');
+  if(/תקרה/.test(m))return m+'\nאפשר לראות כמה נוצל ולשנות את התקרה בהגדרות ← חיבורים ← אפליקציה בטלפון.';
+  if(/יתרה|credit|billing/i.test(m))return 'נגמרה היתרה בחשבון Claude שלך, לכן הצ\'אט לא עונה.\nאפשר להטעין יתרה ב־platform.claude.com ← Billing, ואז לנסות שוב.';
+  if(/עמוס|429|529|overload/i.test(m))return 'Claude עמוס כרגע או שנשלחו הרבה בקשות בזמן קצר. זה זמני: נסה שוב בעוד דקה.';
+  if(window.OZI_NATIVE)return 'Claude דחה את הבקשה בגלל מגבלת שימוש'+(m?' ('+m+')':'')+'. נסה שוב בעוד דקה. אם זה חוזר, בדוק את התקרה בהגדרות ← חיבורים ← אפליקציה בטלפון.';
+  return 'הגעת למגבלת השימוש של חשבון Claude שלך (לא של OZI). היא מתאפסת לבד אחרי כמה שעות. אפשר לראות מתי ב־claude.ai ← Settings ← Usage.'};
+(function(){const _am=addMsg;addMsg=function(txt,role,...r){
+  if(role==='ai'&&typeof txt==='string'&&/הגעת למגבלת השימוש, נסה (שוב )?מאוחר יותר\./.test(txt)){const L=window._oziLimit;txt=txt.replace(/הגעת למגבלת השימוש, נסה (שוב )?מאוחר יותר\./,oziLimitText(L&&Date.now()-L.at<60000?L.msg:''))}
+  return _am.call(this,txt,role,...r)}})();
+// get_calendar can search by words over a wide range (finds items OZI put in the calendar, also ones with no task)
+(function(){const t=OZI_TOOLS.find(x=>x.name==='get_calendar');if(!t)return;const ex=t.execute;
+  t.description='מחזיר אירועים מיומן Google של המשתמש. עם from/to: כל האירועים בטווח. עם q: חיפוש לפי מילה בכותרת ובתיאור (ברירת מחדל: 60 יום אחורה עד 180 קדימה). השתמש בו כשהוא שואל מה יש לו או מתי הוא פנוי, וגם לפני שאתה אומר שמשהו לא קיים.';
+  t.inputSchema={type:'object',properties:{from:{type:'string',description:'YYYY-MM-DD'},to:{type:'string',description:'YYYY-MM-DD'},q:{type:'string',description:'מילה לחיפוש, למשל "מיקרופון". מילה אחת או שתיים בלבד'}}};
+  t.execute=async function(x){x=x||{};if(!x.q){if(!x.from)x.from=ymd(new Date());return ex.call(this,x)}
+    const d=n=>{const z=new Date();z.setDate(z.getDate()+n);return ymd(z)};const from=String(x.from||d(-60)),to=String(x.to||d(180));
+    const p=pay(await gcall(GCAL,'list_events',{startTime:from+'T00:00:00',endTime:nextDay(to)+'T00:00:00',orderBy:'startTime',pageSize:50,fullText:String(x.q)}));
+    const ev=(p.events||[]).filter(e=>e.status!=='cancelled').map(e=>({id:e.id,title:String(e.summary||'').split('\n')[0],start:e.start?.dateTime||e.start?.date,end:e.end?.dateTime||e.end?.date,notes:String(e.description||'').slice(0,200)}));
+    return ev.length?ev:{events:[],note:'לא נמצא ביומן אירוע עם "'+x.q+'" בין '+from+' ל־'+to+'. נסה מילה נרדפת או צורה אחרת של המילה.'}}})();
+window.oziContextRule=function(){const n=oziName();const T=chatTurns;let prev='';
+  if(T.length>=3&&T[T.length-2].role==='assistant'&&T[T.length-3].role==='user')prev=`\n=== ההקשר המיידי ===\nההודעה הקודמת של ${n}: «${String(T[T.length-3].content).slice(0,300)}»\nהתשובה הקודמת שלך: «${String(T[T.length-2].content).slice(0,400)}»\nההודעה החדשה ממשיכה את זה, אלא אם ברור שהיא נושא חדש.`;
+  return `\n\n=== הקשר השיחה ===\nקרא תמיד את ההודעות הקודמות לפני שאתה עונה. הודעה קצרה ("היה גם X", "גם את זה", "והשני?", "כן", "לא, ביום שני") היא המשך של מה שדיברתם עליו: השלם אותה מההקשר ופעל. אל תכתוב שהודעה "חלקית" או שלא הבנת כשההקשר מסביר אותה. רק אם יש כמה פירושים סבירים, שאל שאלה אחת קצרה.
+=== לפני שאתה אומר שמשהו לא קיים ===
+1. חפש ברשימת המשימות לפי משמעות ולא רק לפי מילה מדויקת: מילים נרדפות, יחיד ורבים, ומשימה שמזכירה כמה דברים יחד (למשל "משלוחים בדרך (מיקרופון וספר)" עונה גם על "מיקרופון"). חפש גם בשמות וגם בהערות.
+2. אם לא מצאת, קרא ל־get_calendar עם q (מילה אחת, למשל "מיקרופון"). פריט ש־OZI הכניס ליומן כתוב בתיאור "נוצר מ־OZI".
+3. אם מצאת אותו רק ביומן, אמור זאת במפורש עם התאריך. אם ${n} אומר שהוא בוצע, אל תמחק את האירוע לבד: שאל אם למחוק אותו מהיומן, ובצע רק אחרי אישור (delete_calendar_event).
+4. רק אחרי שני החיפושים מותר לומר שלא מצאת, ואז ציין איפה חיפשת.`+prev};
+if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function(){return _q()+oziContextRule()}}
 </script>
 </body></html>
 </body></html>
