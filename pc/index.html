@@ -6412,7 +6412,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.137.3';
+const OZI_VER='9.138.1';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -9468,8 +9468,12 @@ body.oz-dragging,body.oz-dragging *{-webkit-user-select:none!important;user-sele
 // ══ v9.67–9.68: alert per timed item, two toggle buttons in the form: שעון מעורר (rings until stopped) and תזכורת (one sound). Off = no alert. Settings → תזכורות: which one new items start with, and a sound for each, with a preview. Saved now (t.alert, profile.alertDefault/alarmSound/remindSound); the ringing itself turns on in the official app ══
 (function(){
   const AL_NAME={alarm:'שעון מעורר',reminder:'תזכורת',none:'ללא התראה'};
-  window.oziAlertDefault=()=>{try{return oziProfile().alertDefault||'reminder'}catch(e){return 'reminder'}};
-  window.oziAlertOf=t=>t&&t.alert&&t.alert!=='default'?t.alert:oziAlertDefault();
+  // v9.138: every routine is an alarm clock unless chosen otherwise, with a 5-minute snooze that doesn't move it in the calendar. Tasks keep their own default.
+  // t.alert is kept only when it differs from the default, so changing the default in settings changes everything not chosen by hand
+  window.oziAlertDefault=isR=>{try{const p=oziProfile();return isR?(p.alertDefaultR||'alarm'):(p.alertDefault||'reminder')}catch(e){return isR?'alarm':'reminder'}};
+  window.oziAlertOf=t=>t&&t.alert&&t.alert!=='default'?t.alert:oziAlertDefault(t?.priority==='routine');
+  // until now the form stored "reminder" on every routine it saved, chosen or not: once, let those follow the new default
+  (async()=>{try{await oziDbReady}catch(e){}try{if(oziProfile().alarmRtV)return;let n=0;tasks.forEach(t=>{if(t.priority==='routine'&&t.alert==='reminder'){delete t.alert;n++}});setProfile('alarmRtV',1);save();if(n)rerenderCurrent()}catch(e){oziLogErr('alarm-mig',e)}})();
   const IC={alarm:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4L2 7M19 4l3 3"/></svg>',
     reminder:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4l2-2zM10 21h4"/></svg>',
     none:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4l2-2zM10 21h4M3 3l18 18"/></svg>'};
@@ -9493,20 +9497,22 @@ body.oz-dragging,body.oz-dragging *{-webkit-user-select:none!important;user-sele
   const f=document.createElement('div');f.className='modal-field';f.id='alertField';f.style.display='none';
   f.innerHTML=`<label class="modal-label">התראה בזמן</label><div id="alertSw"><button type="button" data-a="alarm">${IC.alarm}<span>שעון מעורר</span></button><button type="button" data-a="reminder">${IC.reminder}<span>תזכורת</span></button></div><div id="alertHint" style="font-size:var(--f10);color:var(--muted);margin-top:5px"></div>`;
   const anchor=$('moreTg')||$('dueDateField');anchor.parentNode.insertBefore(f,anchor);
-  let cur='none';
+  let cur='none',own=false; // own = chosen for this item, not the default
+  const isRt=()=>{const t=editingTask&&tasks.find(x=>x.id===editingTask);return t?t.priority==='routine':!!$('routineFields')&&$('routineFields').style.display!=='none'};
+  const snz=()=>{try{return +oziProfile().alarmSnooze||5}catch(e){return 5}};
   const paint=()=>{f.querySelectorAll('[data-a]').forEach(b=>b.classList.toggle('on',b.dataset.a===cur));
-    $('alertHint').textContent=(cur==='alarm'?'מצלצל עד שעוצרים. ':cur==='reminder'?'צליל אחד בזמן. ':'בלי התראה בזמן. ')+((()=>{try{return localStorage.getItem('ozi_native')!=null}catch(x){return false}})()?'':'פועל באפליקציה המותקנת בטלפון.')};
-  f.querySelector('#alertSw').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;cur=cur===b.dataset.a?'none':b.dataset.a;paint()};
-  const timed=()=>{const isR=$('routineFields')&&$('routineFields').style.display!=='none';
-    if(isR)return !!$('routineTime')?.value;const v=$('dueDateFields')?.style.display!=='none'?$('dueDateInput')?.value:'';return /T\d/.test(v||'')};
-  const vis=()=>{f.style.display=timed()?'':'none'};
+    $('alertHint').textContent=(cur==='alarm'?`מצלצל עד שעוצרים, עם נודניק של ${snz()} דקות. `:cur==='reminder'?'צליל אחד בזמן. ':'בלי התראה בזמן. ')+((()=>{try{return localStorage.getItem('ozi_native')!=null}catch(x){return false}})()?'':'פועל באפליקציה המותקנת בטלפון.')};
+  f.querySelector('#alertSw').onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;cur=cur===b.dataset.a?'none':b.dataset.a;own=true;paint()};
+  const timed=()=>{
+    if(isRt())return !!$('routineTime')?.value;const v=$('dueDateFields')?.style.display!=='none'?$('dueDateInput')?.value:'';return /T\d/.test(v||'')};
+  const vis=()=>{f.style.display=timed()?'':'none';if(!own){cur=oziAlertDefault(isRt());paint()}};
   ['routineTime','dueDateInput'].forEach(id=>{const el=$(id);if(el){el.addEventListener('input',vis);el.addEventListener('change',vis)}});
   document.addEventListener('click',e=>{if(e.target.closest('#modalOverlay'))setTimeout(vis,0)},true);
-  const setFrom=t=>{cur=window.oziAlertOf(t);paint();setTimeout(vis,0)};
+  const setFrom=t=>{own=!!(t&&t.alert&&t.alert!=='default');cur=window.oziAlertOf(t);paint();setTimeout(vis,0)};
   const _oe=openEditTaskDirect;openEditTaskDirect=function(id,...a){const r=_oe.call(this,id,...a);setFrom(tasks.find(x=>x.id===id));return r};
   const _oa=openAddTask;openAddTask=function(...a){const r=_oa.apply(this,a);setFrom(null);return r};
-  const _sv=saveTask;saveTask=function(...a){const id=editingTask,n=tasks.length,want=cur,show=timed();const r=_sv.apply(this,a);
-    try{const t=id?tasks.find(x=>x.id===id):(tasks.length>n?tasks[tasks.length-1]:null);if(t){if(!show)delete t.alert;else t.alert=want;save()}}catch(e){oziLogErr('alert',e)}return r};
+  const _sv=saveTask;saveTask=function(...a){const id=editingTask,n=tasks.length,want=own?cur:'',show=timed();const r=_sv.apply(this,a);
+    try{const t=id?tasks.find(x=>x.id===id):(tasks.length>n?tasks[tasks.length-1]:null);if(t){if(!show||!want||want===oziAlertDefault(t.priority==='routine'))delete t.alert;else t.alert=want;save()}}catch(e){oziLogErr('alert',e)}return r};
   // ── routines screen: icon of the item's alert ──
   const _rr=routineRow;routineRow=function(t,...a){let h=_rr.call(this,t,...a);if(t.alert&&t.alert!=='default'&&t.routine?.time){h=h.replace(/(<div style="font-size:var\(--f10\);color:var\(--muted2\);margin-top:2px;line-height:1.5">)/,`$1<span title="${AL_NAME[t.alert]}" style="display:inline-flex;vertical-align:-2px;color:var(--c1);margin-left:4px">${IC[t.alert]}</span>`)}return h};
   // ── settings → תזכורות ──
@@ -9516,10 +9522,14 @@ body.oz-dragging,body.oz-dragging *{-webkit-user-select:none!important;user-sele
     const snd=(id,lab,k)=>`<label class="modal-label" style="display:block;margin-top:10px">${lab}</label><div style="display:flex;gap:8px"><select class="modal-select" id="${id}" style="flex:1">${opts(oziSoundOf(k))}</select><button type="button" data-pv="${id}" style="flex-shrink:0;border:1px solid var(--border);background:var(--s2);border-radius:10px;padding:0 14px;font-family:inherit;font-weight:700;color:var(--c1);cursor:pointer">השמע</button></div>`;
     const d=document.createElement('div');d.style.cssText='border-top:1px solid var(--border);margin-top:6px;padding-top:10px';
     d.innerHTML=`<label class="modal-label" style="display:block">התראה של OZI בזמן עצמו</label><div style="font-size:var(--f11);color:var(--muted);margin-bottom:6px;line-height:1.5">לכל משימה או שגרה עם שעה. שעון מעורר מצלצל עד שעוצרים, תזכורת היא צליל אחד. בטופס של כל פריט אפשר להדליק או לכבות. <b>יופעל באפליקציה הרשמית.</b></div>
-      <label class="modal-label" style="display:block">פריט חדש מתחיל עם</label><select class="modal-select" id="alDef">${[['reminder','תזכורת'],['alarm','שעון מעורר'],['none','ללא התראה']].map(([k,l])=>`<option value="${k}" ${oziAlertDefault()===k?'selected':''}>${l}</option>`).join('')}</select>
+      ${[['alDefR','כל השגרות',true],['alDef','כל המשימות עם שעה',false]].map(([id,lab,isR])=>`<label class="modal-label" style="display:block;margin-top:8px">${lab}</label><select class="modal-select" id="${id}">${[['alarm','שעון מעורר'],['reminder','תזכורת'],['none','ללא התראה']].map(([k,l])=>`<option value="${k}" ${oziAlertDefault(isR)===k?'selected':''}>${l}</option>`).join('')}</select>`).join('')}
+      <div style="font-size:var(--f11);color:var(--muted);margin-top:6px;line-height:1.5">חל על כל מה שלא בחרת לו התראה אחרת בטופס.${jewishOn()?' בשבת ובחג שעון מעורר הופך לתזכורת בצליל אחד.':''}</div>
+      <label class="modal-label" style="display:block;margin-top:10px">נודניק בשעון מעורר</label><select class="modal-select" id="alSnz">${[5,10,15].map(m=>`<option value="${m}" ${snz()===m?'selected':''}>${m} דקות</option>`).join('')}</select>
       ${snd('alSndA','צלצול שעון מעורר','alarm')}${snd('alSndR','צליל תזכורת','reminder')}`;
     b.appendChild(d);
     d.querySelector('#alDef').onchange=e=>{setProfile('alertDefault',e.target.value);save()};
+    d.querySelector('#alDefR').onchange=e=>{setProfile('alertDefaultR',e.target.value);save()};
+    d.querySelector('#alSnz').onchange=e=>{setProfile('alarmSnooze',+e.target.value);save()};
     d.querySelector('#alSndA').onchange=e=>{setProfile('alarmSound',e.target.value);save();oziPlaySound(e.target.value,2)};
     d.querySelector('#alSndR').onchange=e=>{setProfile('remindSound',e.target.value);save();oziPlaySound(e.target.value,1)};
     d.querySelectorAll('[data-pv]').forEach(x=>x.onclick=()=>{const s=d.querySelector('#'+x.dataset.pv);oziPlaySound(s.value,x.dataset.pv==='alSndA'?2:1)});
@@ -9740,7 +9750,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
 .oz-seg{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 .oz-seg button{flex:1 1 auto;min-height:40px;padding:0 12px;border-radius:20px;border:1.5px solid var(--border2);background:var(--s2);color:var(--text);font-family:inherit;font-size:var(--f13);font-weight:600;cursor:pointer;white-space:nowrap}
 .oz-seg button.on{background:var(--c1);border-color:var(--c1);color:#fff}`;document.head.appendChild(st);
-  const IDS=['setStart','setRate','setVoice','alDef','alSndA','alSndR'];
+  const IDS=['setStart','setRate','setVoice','alDefR','alDef','alSnz','alSndA','alSndR'];
   window.oziPillify=function(sel){if(!sel||sel.dataset.seg)return;sel.dataset.seg='1';
     const box=document.createElement('div');box.className='oz-seg';sel.after(box);sel.style.display='none';
     const draw=()=>{box.innerHTML='';[...sel.options].forEach(o=>{const b=document.createElement('button');b.type='button';b.textContent=o.text.replace(/\s*\(ברירת מחדל\)/,'');b.className=o.value===sel.value?'on':'';
@@ -13265,6 +13275,62 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
       if(/נגמרה היתרה בחשבון Claude/.test(txt)){const b=lastAi();setTimeout(()=>decorate('credit',b),0)}
       else if(/הגעת לתקרה החודשית/.test(txt)){const b=lastAi();setTimeout(()=>decorate('cap',b),0)};}}catch(e){}
     return out};
+})();
+</script>
+<script>
+// v9.138.1 (the user: "a task with a date and time is a task in every way"): when a task OZI put in the calendar is missing from OZI
+// (for example, lost in a device sync), OZI finds its event and asks whether to restore it as a task, so it can be marked done.
+// It asks only after the cloud sync finished. It skips anything that still has a task by name and date, and remembers "השאר רק ביומן" in the synced profile, so a task deleted on purpose doesn't come back.
+(function(){
+  let busy=false,lastRun=0;
+  const skipList=()=>{try{const p=typeof oziProfile==='function'?oziProfile():{};return Array.isArray(p.orphSkip)?p.orphSkip:[]}catch(e){return[]}};
+  const addSkip=id=>{try{const a=skipList().filter(x=>x!==id);a.push(id);setProfile('orphSkip',a.slice(-150))}catch(e){}};
+  const clean=s=>String(s||'').replace(/^[✓⏰\s]+/,'').trim();
+  async function scan(){
+    if(busy||typeof oziMcp==='undefined'||!oziMcp||typeof calLinks==='undefined')return;
+    try{if(!dbBooted)return}catch(e){}
+    if(typeof calSyncing!=='undefined'&&calSyncing){setTimeout(scan,20000);return}
+    if(document.querySelector('.modal-overlay.open,#modalOverlay.open'))return;
+    busy=true;lastRun=Date.now();
+    try{
+      const d=n=>{const z=new Date();z.setDate(z.getDate()+n);return ymd(z)};
+      const linked=new Set(Object.values(calLinks).map(l=>l&&l.eventId).filter(Boolean));
+      const skip=new Set(skipList());
+      const have=new Set(tasks.map(t=>clean(t.name)+'|'+dPart(t.dueDate)));
+      const haveName=new Set(tasks.filter(t=>!t.done).map(t=>clean(t.name)));
+      const found=[];let tok='';
+      for(let pg=0;pg<5;pg++){
+        const p=pay(await gcall(GCAL,'list_events',{startTime:d(-2)+'T00:00:00',endTime:d(9)+'T00:00:00',orderBy:'startTime',pageSize:250,fullText:'נוצר מ־OZI',...(tok?{pageToken:tok}:{})}));
+        for(const e of (p.events||[])){
+          const ds=String(e.description||'');
+          if(e.status==='cancelled'||e.recurringEventId||!ds.startsWith('נוצר מ־OZI · ')||/^נוצר מ־OZI · (שגרה|משימה חוזרת)/.test(ds))continue;
+          if(/^✓/.test(String(e.summary||''))||linked.has(e.id)||skip.has(e.id))continue;
+          if(e.created&&Date.now()-new Date(e.created).getTime()<15*60000)continue; // another device may still be saving its task
+          const name=clean(e.summary);const due=e.start?.dateTime?String(e.start.dateTime).slice(0,16):String(e.start?.date||'');
+          if(!name||!due||have.has(name+'|'+dPart(due))||haveName.has(name))continue;
+          found.push({e,name,due,ds});
+        }
+        tok=p.nextPageToken||'';if(!tok)break;
+      }
+      for(const f of found){
+        const when=(()=>{const x=dPart(f.due),tm=tPart(f.due);const lbl=x===d(0)?'היום':x===d(1)?'מחר':x===d(-1)?'אתמול':x.slice(8,10)+'.'+x.slice(5,7);return lbl+(tm?' ב־'+tm:'')})();
+        const ok=await uiDialog(`ביומן יש משימה ש־OZI יצר, אבל היא לא נמצאת ברשימת המשימות:\n"${f.name}" · ${when}\n\nלהחזיר אותה כמשימה? אחרי זה אפשר לסמן אותה כבוצעה.`,{ok:'החזר כמשימה',cancel:'השאר רק ביומן'});
+        if(!ok){addSkip(f.e.id);continue}
+        const parts=f.ds.slice('נוצר מ־OZI · '.length).split(' · ');
+        const dom=(domains.find(x=>x.name===parts[0])||domains.find(x=>x.id!=='wishlist')||{}).id;
+        const t={id:nextId++,domain:dom,subcat:'לעשות',name:f.name,done:false,priority:String(f.e.colorId)==='11'?'urgent':'important',dueDate:f.due,projectId:'',routine:null,location:'',notes:parts.slice(1).join(' · '),people:[]};
+        tasks.push(t);calLinks[t.id]={eventId:f.e.id,sig:calSig(t)};lsSet('cal_links',calLinks);save();
+        try{rerenderCurrent()}catch(e){}
+        showToast('המשימה הוחזרה: '+f.name,null);
+        try{oziLogErr('orphan-restore',f.name+' '+f.due)}catch(e){}
+      }
+    }catch(e){try{oziLogErr('orphan-scan',e)}catch(x){}}
+    finally{busy=false}
+  }
+  window.oziOrphanScan=scan;
+  setTimeout(scan,40000);
+  setInterval(()=>{if(!document.hidden&&Date.now()-lastRun>3*3600e3)scan()},10*60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastRun>3*3600e3)setTimeout(scan,15000)});
 })();
 </script>
 </body></html>
