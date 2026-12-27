@@ -4471,7 +4471,7 @@ let dbBooted=false; // v9.103: nothing is stamped before the first cloud sync, s
 function oziStamp(k,prevRaw,v){
   try{const nw=JSON.parse(v);if(!Array.isArray(nw))return v;let pv=[];try{pv=JSON.parse(prevRaw||'[]')||[]}catch(e){}
     const pm=new Map(pv.map(o=>[String(o.id),o])),now=Date.now(),mem=k==='tasks'?(typeof tasks!=='undefined'?tasks:null):(typeof projects!=='undefined'?projects:null);
-    nw.forEach(o=>{const q=pm.get(String(o.id));if(!dbBooted){if(q&&q.mt)o.mt=q.mt;else delete o.mt}else if(q&&_jx(q)===_jx(o)){if(q.mt)o.mt=q.mt}else{o.mt=now;const m=mem&&mem.find(x=>String(x.id)===String(o.id));if(m)m.mt=now}});
+    nw.forEach(o=>{const q=pm.get(String(o.id));if(!dbBooted){if(q&&q.mt)o.mt=q.mt;else if(!q&&pv.length)o.mt=now;else delete o.mt}else if(q&&_jx(q)===_jx(o)){if(q.mt)o.mt=q.mt}else{o.mt=now;const m=mem&&mem.find(x=>String(x.id)===String(o.id));if(m)m.mt=now}});
     const ids=new Set(nw.map(o=>String(o.id))),gone=[...pm.keys()].filter(id=>!ids.has(id));
     if(gone.length&&dbBooted){let td={};try{td=JSON.parse(localStorage.getItem('ozi_tdel')||'{}')}catch(e){}gone.forEach(id=>{td[k+':'+id]=now});
       const old=now-60*864e5;Object.keys(td).forEach(x=>{if(td[x]<old)delete td[x]});localStorage.setItem('ozi_tdel',JSON.stringify(td))}
@@ -4482,7 +4482,7 @@ function oziMergeArr(k,localV,remoteV,remoteAt){
     let td={};try{td=JSON.parse(localStorage.getItem('ozi_tdel')||'{}')}catch(e){}
     const lm=new Map(L.map(o=>[String(o.id),o])),out=[],seen=new Set();
     R.forEach(r=>{const id=String(r.id);seen.add(id);const l=lm.get(id);const w=l&&(l.mt||0)>(r.mt||0)?l:r;if((td[k+':'+id]||0)>(w.mt||0))return;out.push(w)});
-    L.forEach(l=>{const id=String(l.id);if(seen.has(id))return;if((td[k+':'+id]||0)>(l.mt||0))return;if((l.mt||0)<=(remoteAt||0))return;out.push(l)});
+    L.forEach(l=>{const id=String(l.id);if(seen.has(id))return;if((td[k+':'+id]||0)>(l.mt||0))return;if(!l.mt&&0<(remoteAt||0))return;out.push(l)});
     return JSON.stringify(out)}catch(e){return remoteV}
 }
 function oziMergeDel(a,b){try{const x=JSON.parse(a||'{}'),y=JSON.parse(b||'{}');Object.keys(y).forEach(k=>{x[k]=Math.max(x[k]||0,y[k])});return JSON.stringify(x)}catch(e){return b}}
@@ -6412,7 +6412,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.137.1';
+const OZI_VER='9.137.2';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
