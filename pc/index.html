@@ -6412,7 +6412,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.138.2';
+const OZI_VER='9.140';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -13155,7 +13155,8 @@ setInterval(oziMorningCheck,10*60*1000);
         const nm=cleanT(s.summary);if(nm&&nm!==t.name){t.name=nm;ch=true;linkCh=true}
         // weekdays
         if(WEEKLY.includes(t.routine.freq||'daily')){const g=bydays(s.recurrence);const rr=typeof routineRule==='function'?routineRule(t):null;const exp=rr?bydays([rr.rule]):null;
-          if(g&&exp&&g.join()!==exp.join()){const fri=(t.routine.days||[]).includes(5)&&!exp.includes(5);t.routine.days=fri&&!g.includes(5)?g.concat(5).sort():g;if(t.routine.freq==='daily'&&g.length<3)t.routine.freq='weekly';ch=true;linkCh=true}}
+          if(g&&exp&&exp.includes(6)&&!g.includes(6)&&exp.filter(x=>x!==6).join()===g.join()){l.sig='sat-'+Date.now();lsSet('cal_links',calLinks);try{scheduleCalSync()}catch(e){}} // v9.139.1: Saturday is newly allowed, so the series is rebuilt with it
+          else if(g&&exp&&g.join()!==exp.join()){const fri=(t.routine.days||[]).includes(5)&&!exp.includes(5);t.routine.days=fri&&!g.includes(5)?g.concat(5).sort():g;if(t.routine.freq==='daily'&&g.length<3)t.routine.freq='weekly';ch=true;linkCh=true}}
         if(linkCh){try{l.sig=routineSig(t)}catch(e){}lsSet('cal_links',calLinks);linkCh=false}
         // occurrences deleted in Google: expected on a day, nothing there, and the instance itself says cancelled
         if(evs&&gets<4){for(let i=0;i<8&&gets<4;i++){const d=addDays(d0,i);if(t.calSkip&&t.calSkip[d])continue;
@@ -13332,6 +13333,221 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
   setTimeout(scan,40000);
   setInterval(()=>{if(!document.hidden&&Date.now()-lastRun>3*3600e3)scan()},10*60000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastRun>3*3600e3)setTimeout(scan,15000)});
+})();
+</script>
+<script>
+// ══ v9.139.4 ONE-TIME STEP, remove in the next version (the user, 2026-12-27: a one-off, not a feature). Adds the 4 routines that were prepared in his Google Calendar instead of his phone alarms, as routines linked to those exact series. It acts only on these series ids, so on any other account it finds nothing. Runs once per account (synced profile flag), only in the app, not in the claude.ai artifact. A claim line in the description keeps a second device from adding them too ══
+(function(){
+  const IDS=['pi1padf617drm6j7869i6mnqls','ia1lo41gcmj08l5299efmkg42o','7kv7j6ko4kome5nq4b0f0g9c68','ajd5gos3aa0g2pui9h33cag2kg'];
+  const FLAG='oneoffRt1227';let busy=false;
+  const run=async()=>{
+    if(busy||typeof oziMcp==='undefined'||!oziMcp||/claude|anthropic/i.test(location.hostname)||oziProfile()[FLAG])return;busy=true;
+    try{let added=0,seen=0,lk=0;
+      for(const sid of IDS){try{
+        const linked=new Set(Object.values(calLinks).map(l=>l&&l.eventId).filter(Boolean));if(linked.has(sid)){seen++;lk++;continue}
+        let s;try{const q=pay(await gcall(GCAL,'get_event',{eventId:sid}));s=q.event||q}catch(e){continue}
+        if(!s||s.status==='cancelled'||!s.start?.dateTime)continue;seen++;
+        const desc=String(s.description||'');if(desc.startsWith('OZI-claim '))continue;if(desc.endsWith('\u200b')){lk++;continue} // already added by a device (invisible mark), even if its data hasn't synced here yet; also keeps a routine deleted later from coming back
+        const name=clean(s.summary).split('\n')[0];
+        if(tasks.some(t=>!t.done&&t.priority==='routine'&&clean(t.name)===name))continue;
+        const claim='OZI-claim '+dbDev+' '+Date.now();
+        await gcall(GCAL,'update_event',{eventId:sid,description:claim+'\n'+desc,notificationLevel:'NONE'});
+        await new Promise(r=>setTimeout(r,2500));
+        const q2=pay(await gcall(GCAL,'get_event',{eventId:sid}));const s2=q2.event||q2;if(!String(s2.description||'').startsWith(claim))continue;
+        const st=s.start.dateTime,en=s.end?.dateTime;const time=String(st).slice(11,16);
+        const dur=en?Math.max(5,Math.round((Date.parse(en)-Date.parse(st))/60000)):30;
+        const rr=(s.recurrence||[]).find(x=>/^RRULE:/.test(x))||'';const m=rr.match(/BYDAY=([A-Z,]+)/);
+        const days=(m?m[1].split(',').map(x=>DOW.indexOf(x)).filter(x=>x>=0):[new Date(st).getDay()]).sort();
+        const lines=desc.split('\n');const dn=(lines[0].split('·').pop()||'').trim();
+        const dom=(domains.find(x=>x.name===dn)||domains.find(x=>x.id!=='wishlist'&&dn&&(x.name.includes(dn)||dn.includes(x.name)))||domains.find(x=>x.id!=='wishlist')||{}).id;
+        const notes=lines.slice(1).join('\n').trim();
+        const t={id:nextId++,domain:dom,subcat:'שגרות',name,done:false,priority:'routine',dueDate:'',projectId:'',location:'',notes,people:[],
+          routine:{freq:days.length>=3?'daily':'weekly',time,duration:dur,days,dayOfMonth:null,nextDate:null,kind:'event'}};
+        tasks.push(t);calLinks['r'+t.id]={eventId:sid,sig:routineSig(t)};lsSet('cal_links',calLinks);added++;
+        await gcall(GCAL,'update_event',{eventId:sid,description:desc+'\u200b',notificationLevel:'NONE'});
+      }catch(e){try{oziLogErr('oneoff-rt',e)}catch(x){}}}
+      if(added){save();try{rerenderCurrent()}catch(e){}showToast(added===1?'נוספה שגרה חדשה':'נוספו '+added+' שגרות חדשות',null)}
+      if(added||!seen||lk===IDS.length)setProfile(FLAG,Date.now()); // done, already done by another device, or nothing of this kind on this account
+    }catch(e){try{oziLogErr('oneoff-rt',e)}catch(x){}}finally{busy=false}};
+  (async()=>{try{await oziDbReady}catch(e){}setTimeout(run,30000)})();
+})();
+</script>
+<script>
+// ══ v9.139.1 (Saturday-night routines, e.g. a nightly 21:30 routine the user also wants after Shabbat): OZI used to drop Saturday from every routine in Google Calendar, for every user. Now: without the Jewish module Saturday is a normal day; with it, a weekly-type routine may be on Saturday when it starts after the latest Shabbat end of the year at this place (nightfall 8.5°, plus 10 minutes). An existing linked series that lacks only Saturday is replaced once (see the v9.135 weekday check) ══
+(function(){
+  let cache=null;
+  const satEndLatest=()=>{const key=OZI_PLACE.lat+','+OZI_PLACE.lon;if(cache&&cache.key===key)return cache.v;let mx=0;const d=new Date();d.setHours(12,0,0,0);
+    for(let i=0;i<372;i++){if(d.getDay()===6){const z=tzeitFor(d,8.5);if(z){const m=z.getHours()*60+z.getMinutes()+10;if(m>mx)mx=m}}d.setDate(d.getDate()+1)}
+    cache={key,v:mx||21*60};return cache.v};
+  const satOk=t=>{const r=t&&t.routine;if(!r||!r.time||r.kind==='task'||r.dynamic)return false;
+    if(!['daily','weekly','biweekly','triweekly'].includes(r.freq||'daily'))return false;if(!(r.days||[]).includes(6))return false;
+    if(!(typeof jewishOn==='function'&&jewishOn()))return true;
+    const [h,m]=r.time.split(':').map(Number);return h*60+m>=satEndLatest()};
+  window.oziSatOk=satOk;
+  const _rr=routineRule;
+  routineRule=function(t){const x=_rr(t);if(!satOk(t))return x;
+    if(!x){const r=t.routine;if(r.days.filter(d=>d!==6).length)return x; // only Saturday
+      const iv=r.freq==='biweekly'?';INTERVAL=2':r.freq==='triweekly'?';INTERVAL=3':'';return{rule:'RRULE:FREQ=WEEKLY'+iv+';BYDAY=SA',start:firstDay(d=>d.getDay()===6)}}
+    if(!/BYDAY=/.test(x.rule)||/BYDAY=[^;]*SA/.test(x.rule))return x;
+    return{...x,rule:x.rule.replace(/BYDAY=([A-Z,]+)/,(a,b)=>'BYDAY='+b+',SA')}};
+})();
+</script>
+<script>
+// ══ v9.139.2 (the user: marked לימוד ערב "לא בוצע", never postponed it, and still got an urgent "השלמה: לימוד ערב"): a make-up task is tied to its routine and day (t.makeupOf), and marking that routine done or not done for the day removes an open make-up of the same day, inside the same undo. Older make-ups without the tie are matched by name, dated today or tomorrow, created today ══
+(function(){
+  const tdy=()=>ymd(new Date());
+  // tie new make-ups to their routine
+  const _ma=window.missAct;
+  if(_ma)window.missAct=function(k,id,act){const n=tasks.length;const r=_ma.apply(this,arguments);
+    try{if(k!=='t'&&tasks.length>n){const m=tasks[tasks.length-1];if(/^השלמה: /.test(m.name)&&!m.makeupOf){m.makeupOf={id,day:tdy()};m.createdAt=Date.now();save()}}}catch(e){}return r};
+  const makeups=t=>{const d=tdy(),d1=addDays(d,1);return tasks.filter(m=>!m.done&&m!==t&&(m.makeupOf?(m.makeupOf.id===t.id&&m.makeupOf.day===d):(m.name==='השלמה: '+t.name&&[d,d1].includes(dPart(m.dueDate||''))&&(!m.createdAt||ymd(new Date(m.createdAt))===d))))};
+  const _rt=window.oziRt;
+  if(_rt)window.oziRt=function(id,v){const t=tasks.find(x=>x.id===id);
+    if(!t||!['done','miss'].includes(v)||(t.rlog||{})[tdy()]===v)return _rt.apply(this,arguments);
+    const gone=makeups(t);if(!gone.length)return _rt.apply(this,arguments);
+    gone.forEach(m=>{const i=tasks.indexOf(m);if(i>=0)tasks.splice(i,1)});
+    const _o=window.oziOfferUndo;let offered=false;
+    if(_o)window.oziOfferUndo=(msg,fn)=>{offered=true;return _o(msg+' · ההשלמה הוסרה',()=>{fn&&fn();gone.forEach(m=>{if(!tasks.includes(m))tasks.push(m)});save();try{rerenderCurrent()}catch(e){}})};
+    try{return _rt.apply(this,arguments)}finally{if(_o)window.oziOfferUndo=_o;if(!offered)save();try{oziLogErr('makeup-removed',t.name+' '+v)}catch(e){}}};
+})();
+</script>
+<script>
+// ══ v9.139.3 (decided 2026-12-27, changeable): postponing a routine from the reminder card or the "הזמן עבר" popup moves that day's occurrence to the new time, like the → on Today, and creates no "השלמה" task. If the new day already has its own occurrence (e.g. a daily routine postponed to "מחר"), nothing is moved: today's occurrence is marked "לא בוצע", so there are never two copies ══
+(function(){
+  const _ma=window.missAct;if(!_ma)return;
+  const tdy=()=>ymd(new Date());
+  const target=(t,act)=>{const today=tdy();
+    if(act==='tomorrow')return addDays(today,1)+'T'+t.routine.time;
+    if(act==='hour'){const d=new Date(Date.now()+60*60000);d.setMinutes(Math.ceil(d.getMinutes()/5)*5,0,0);return ymd(d)+'T'+hm(d)}
+    return document.getElementById('msd-r'+t.id)?.value||''};
+  const hasOwn=(t,day)=>{try{const s=new Date(day+'T12:00:00');return (typeof routinesForDay==='function'?routinesForDay(s):[]).some(x=>x.id===t.id&&!(x.moveTo&&x.moveTo.from===day))}catch(e){return false}};
+  const finish=id=>{document.getElementById('ms-r'+id)?.remove();const box=document.getElementById('missBox');if(box&&!box.querySelector('[id^="ms-"]'))box.remove()};
+  window.missAct=function(k,id,act){
+    const t=tasks.find(x=>x.id===id);
+    if(k==='t'||!t||act==='done'||act==='later'||!t.routine?.time||typeof oziRtMoveOnce!=='function')return _ma.apply(this,arguments);
+    const v=target(t,act);if(!v||!/T\d\d:\d\d/.test(v))return _ma.apply(this,arguments);
+    const today=tdy(),from=(t.moveTo&&t.moveTo.from)||today,day=dPart(v);
+    t.missDay=today;
+    if(day!==from&&hasOwn(t,day)){ // the new day has its own occurrence: no second copy
+      save();finish(id);
+      if(typeof oziRt==='function'&&(t.rlog||{})[from]!=='miss')oziRt(id,'miss');
+      showToast(`ל"${t.name.slice(0,18)}" כבר יש מופע ב${day===addDays(today,1)?'מחר':'־'+(+day.slice(8,10))+'.'+(+day.slice(5,7))}. היום סומן כלא בוצע`,null);
+      return}
+    finish(id);
+    oziRtMoveOnce(t,from,v);
+    try{oziLogErr('rt-postpone',t.name+' '+from+'→'+v)}catch(e){}
+  };
+})();
+</script>
+<script>
+// ══ v9.140 (the user 2026-12-27): a task inside a project can be set to "N days before the end of the project" instead of a fixed date. t.rel={n,ev}: n = days before, ev = the project date it was last computed from. When the project date changes (edited, or a yearly project rolls over) dueDate is computed again. A one-time postpone changes only dueDate, so it holds until the project date changes. It is a deadline (dueMode 'by') ══
+(function(){
+  const $=id=>document.getElementById(id);
+  const projOf=id=>id?projects.find(p=>String(p.id)===String(id)):null;
+  const evOf=p=>p&&p.dueDate?dPart(p.dueDate):'';
+  const clampN=v=>Math.max(0,Math.min(365,Math.round(+v)||0));
+  const setRel=(t,n)=>{t.rel={n:clampN(n),ev:null}};
+  function relSync(){let ch=false;
+    for(const t of tasks){if(!t.rel||t.done)continue;const p=projOf(t.projectId);if(!p)continue;const ev=evOf(p);
+      if(t.rel.ev===ev)continue;
+      t.rel={n:clampN(t.rel.n),ev};t.dueDate=ev?addDays(ev,-t.rel.n):'';
+      if(ev)t.dueMode='by';else delete t.dueMode;
+      if(calLinks[t.id])calLinks[t.id].sig='';ch=true}
+    return ch}
+  window.oziRelSync=relSync;
+  // runs inside every save, after the yearly rollover and before the urgency rules
+  const _ah=applyHolidays;applyHolidays=function(){const a=_ah.apply(this,arguments);let b=false;try{b=relSync()}catch(e){oziLogErr('rel-sync',e)}return a||b};
+  const _sp=saveProject;saveProject=function(){const r=_sp.apply(this,arguments);if(relSync()){save();rerenderCurrent()}return r};
+
+  // ---- task form ----
+  const css=document.createElement('style');css.textContent=`#relRow{display:none}#relRow.on{display:block}
+  #relRow .rl-s{display:flex;align-items:center;gap:8px}
+  #relRow .rl-s button{flex:none;width:46px;height:46px;border-radius:12px;border:1px solid var(--border2);background:var(--s1);color:var(--c1);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  #relRow .rl-s input{flex:none;width:68px;height:46px;text-align:center;border-radius:12px;border:1px solid var(--border2);background:var(--s1);color:var(--text);font-family:inherit;font-size:18px;font-weight:800;-moz-appearance:textfield}
+  #relRow .rl-s input::-webkit-inner-spin-button{-webkit-appearance:none}
+  #relRow .rl-s span{font-size:var(--f13,13px);font-weight:700;line-height:1.3}
+  #relRow .rl-q{display:flex;gap:6px;margin-top:8px}
+  #relRow .rl-q button{flex:1;min-height:38px;padding:0 4px;border-radius:999px;border:1px solid var(--border2);background:var(--s2);color:var(--text);font-family:inherit;font-size:var(--f12,12px);font-weight:700;cursor:pointer}
+  #relRow .rl-q button.on{border-color:var(--c1);color:var(--c1);background:var(--c1l,#efeaff)}
+  #relRow .rl-d{width:100%;min-height:44px;margin-top:8px;border-radius:12px;border:1px dashed var(--c1);background:none;color:var(--c1);font-family:inherit;font-weight:700;font-size:var(--f13,13px);cursor:pointer}
+  #relRow.on~#dueDateWrap,#dueDateField:has(#relRow.on) #dueDateWrap{display:none!important}`;document.head.appendChild(css);
+  let rel=null,touched=false,lastN=7; // rel = days before while the form is in this mode, null otherwise
+  const formProj=()=>projOf($('projectSelect')?.value||$('modalOverlay').dataset.projectId);
+  const DN=['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+  const lab=d=>{const x=new Date(d+'T12:00:00');return 'יום '+DN[x.getDay()]+' '+x.getDate()+'.'+(x.getMonth()+1)+(x.getFullYear()!==new Date().getFullYear()?'.'+x.getFullYear():'')};
+  function build(){const row=$('dmRow');if(!row)return;
+    if(!row.querySelector('[data-m=rel]')){const b=document.createElement('button');b.type='button';b.dataset.m='rel';b.textContent='ימים לפני';b.onclick=()=>oziDueMode('rel');row.appendChild(b)}
+    if(!$('relRow')){const r=document.createElement('div');r.id='relRow';const sv=d=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" style="pointer-events:none"><path d="${d}"/></svg>`;
+      r.innerHTML=`<div class="rl-s"><button type="button" data-d="1" aria-label="יום נוסף">${sv('M12 5v14M5 12h14')}</button><input type="number" id="relN" inputmode="numeric" min="0" max="365" aria-label="ימים לפני סוף הפרויקט"><button type="button" data-d="-1" aria-label="יום פחות">${sv('M5 12h14')}</button><span>ימים לפני סוף הפרויקט</span></div>
+        <div class="rl-q"><button type="button" data-n="1">יום</button><button type="button" data-n="7">שבוע</button><button type="button" data-n="14">שבועיים</button><button type="button" data-n="30">חודש</button></div>
+        <button type="button" class="rl-d">קבע תאריך סוף לפרויקט</button><input type="hidden" id="relEnd">`;
+      ($('dueDateWrap')||row).before(r);
+      r.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d)setN(rel+(+b.dataset.d));else if(b.dataset.n)setN(+b.dataset.n);
+        else if(b.classList.contains('rl-d'))oziDatePick($('relEnd'),false)});
+      $('relN').addEventListener('input',()=>{if($('relN').value!=='')setN(+$('relN').value,true)});
+      $('relN').addEventListener('blur',paint);
+      $('relEnd').addEventListener('change',()=>{const p=formProj(),v=$('relEnd').value;if(!p||!v)return;p.dueDate=v;touched=true;save();calc();paint()})}}
+  function setN(n,typing){rel=lastN=clampN(n);touched=true;calc();paint(typing===true)}
+  function calc(){if(rel==null||!touched)return;const ev=evOf(formProj()),i=$('dueDateInput');i.value=ev?addDays(ev,-rel):'';i.dispatchEvent(new Event('change'))}
+  function paint(typing){build();const row=$('dmRow'),r=$('relRow');if(!row||!r)return;const p=formProj(),on=rel!=null;
+    row.querySelector('[data-m=rel]').style.display=p?'':'none';r.classList.toggle('on',on);
+    if(!on)return;
+    row.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.m==='rel'));
+    if(typing!==true)$('relN').value=rel;
+    r.querySelectorAll('[data-n]').forEach(b=>b.classList.toggle('on',+b.dataset.n===rel));
+    const ev=evOf(p);r.querySelector('.rl-d').style.display=ev?'none':'';
+    const h=$('dmHint');if(!h)return;
+    if(!ev){h.textContent=`ל"${p.name}" עוד אין תאריך סוף`;return}
+    const d=addDays(ev,-rel),cur=dPart($('dueDateInput').value||'');
+    h.textContent=!touched&&cur&&cur!==d?`נדחתה הפעם ל${lab(cur)}. בפעם הבאה: ${rel} ימים לפני`:`עד ${lab(d)}`+(d<ymd(new Date())?' (כבר עבר)':'')+`. הפרויקט: ${lab(ev)}`}
+  const _dm=window.oziDueMode;
+  window.oziDueMode=function(m){
+    if(m==='rel'){if(!formProj())return;_dm('by');rel=lastN;touched=true;calc();paint();return}
+    rel=null;_dm(m);paint()};
+  // the project was changed or removed while the form is open
+  const recheck=()=>setTimeout(()=>{if(!$('modalOverlay').classList.contains('open'))return;
+    if(rel!=null){if(!formProj()){rel=null;_dm('by')}else{const t=editingTask!=null?tasks.find(x=>x.id===editingTask):null;if(!t||String(t.projectId||'')!==String(formProj().id))touched=true;calc()}}
+    paint()},0);
+  $('projectSelect')?.addEventListener('change',recheck);
+  const _up=updateProjectSelect;updateProjectSelect=function(){const r=_up.apply(this,arguments);recheck();return r};
+  // a cancelled "add to project" left its project behind, and the next task saved from the form went into it; and adding to a project after editing a task of another project used that other project
+  const forget=()=>{addingToProjectId=null;delete $('modalOverlay').dataset.projectId};
+  const _oa=openAddTask;openAddTask=function(){forget();rel=null;touched=false;lastN=7;const r=_oa.apply(this,arguments);paint();return r};
+  const _op=openAddTaskToProject;openAddTaskToProject=function(){$('projectSelect').value='';rel=null;touched=false;lastN=7;const r=_op.apply(this,arguments);_dm('on');paint();return r};
+  const _oe=openEditTaskDirect;openEditTaskDirect=function(id){forget();rel=null;touched=false;lastN=7;const r=_oe.apply(this,arguments);const t=tasks.find(x=>x.id===id);
+    if(t&&t.rel&&projOf(t.projectId)){_dm('by');rel=lastN=clampN(t.rel.n)}paint();return r};
+  const _sv=saveTask;saveTask=function(){const id=editingTask,ids=new Set(tasks.map(t=>t.id)),n=rel,tch=touched;const r=_sv.apply(this,arguments);
+    try{if($('modalOverlay').classList.contains('open'))return r;
+      const t=id!=null?tasks.find(x=>x.id===id):tasks.find(x=>!ids.has(x.id));if(!t)return r;
+      const p=projOf(t.projectId);
+      if(n!=null&&p&&t.priority!=='routine'){if(tch||!t.rel){setRel(t,n);save();rerenderCurrent()}}
+      else if(t.rel){delete t.rel;save();rerenderCurrent()}
+    }catch(e){oziLogErr('rel-save',e)}
+    return r};
+
+  // ---- chat ----
+  const DESC='רק למשימה ששייכת לפרויקט: כמה ימים לפני תאריך הסוף של הפרויקט צריך לסיים אותה (0 = ביום עצמו). התאריך מחושב לבד ומתעדכן כשתאריך הפרויקט משתנה, גם משנה לשנה. עדיף על dueDate כשהמשתמש אומר "שבוע לפני החג" וכדומה, ואז לא שולחים dueDate';
+  const T=n=>OZI_TOOLS.find(x=>x.name===n);
+  const has=x=>x&&x.days_before!=null&&x.days_before!=='';
+  const at=T('add_task');if(at){at.inputSchema.properties.days_before={type:'integer',description:DESC};const ex=at.execute;
+    at.execute=async function(x){if(!has(x))return ex.call(this,x);
+      if(!projOf(x.project))throw new Error('days_before אפשרי רק עם project קיים');
+      const ids=new Set(tasks.map(t=>t.id));const res=await ex.call(this,x);const t=tasks.find(t=>!ids.has(t.id));
+      if(t&&projOf(t.projectId)){setRel(t,x.days_before);save();rerenderCurrent()}return res}}
+  const ut=T('update_task');if(ut){ut.inputSchema.properties.days_before={type:'integer',description:DESC+'. ‎-1 = ביטול הקשר לתאריך הפרויקט'};const ex=ut.execute;
+    ut.execute=async function(x){if(!has(x))return ex.call(this,x);
+      const q=String(x.match||'').trim(),open=tasks.filter(t=>!t.done&&t.priority!=='routine');
+      const c=x.id!=null?tasks.filter(t=>t.id===Number(x.id)):(open.filter(t=>t.name===q).length?open.filter(t=>t.name===q):open.filter(t=>q&&t.name.includes(q)));
+      if(c.length!==1)throw new Error(c.length?'כמה משימות מתאימות: '+c.map(t=>`"${t.name}" (id ${t.id})`).join(', '):'לא נמצאה המשימה');
+      const t=c[0],{days_before,...rest}=x;let res='עודכן';
+      if(Object.keys(rest).some(k=>!['id','match','kind'].includes(k)))res=await ex.call(this,{...rest,id:t.id});
+      if(+days_before<0)delete t.rel;
+      else{if(!projOf(t.projectId))throw new Error('המשימה לא שייכת לפרויקט, אז אין תאריך סוף לחשב ממנו');setRel(t,days_before)}
+      save();rerenderCurrent();oziAct('עודכנה: '+t.name);return res}}
+  const cp=T('create_project');if(cp){const it=cp.inputSchema.properties.tasks?.items?.properties;if(it)it.days_before={type:'integer',description:DESC};const ex=cp.execute;
+    cp.execute=async function(x){const ids=new Set(tasks.map(t=>t.id));const res=await ex.call(this,x);let ch=false;
+      (x.tasks||[]).filter(has).forEach(i=>{const t=tasks.find(t=>!ids.has(t.id)&&!t.rel&&t.name===String(i.name)&&projOf(t.projectId));if(t){setRel(t,i.days_before);ch=true}});
+      if(ch){save();rerenderCurrent()}return res}}
 })();
 </script>
 </body></html>
