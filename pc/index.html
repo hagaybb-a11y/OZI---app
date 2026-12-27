@@ -6412,7 +6412,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.137.2';
+const OZI_VER='9.137.3';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -13236,6 +13236,36 @@ window.oziContextRule=function(){const n=oziName();const T=chatTurns;let prev=''
 3. אם מצאת אותו רק ביומן, אמור זאת במפורש עם התאריך. אם ${n} אומר שהוא בוצע, אל תמחק את האירוע לבד: שאל אם למחוק אותו מהיומן, ובצע רק אחרי אישור (delete_calendar_event).
 4. רק אחרי שני החיפושים מותר לומר שלא מצאת, ואז ציין איפה חיפשת.`+prev};
 if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function(){return _q()+oziContextRule()}}
+</script>
+<script>
+// v9.137.3: when the chat stops on a limit, the message has a button. If the Claude account has no credit, it opens the billing page.
+// If OZI's own monthly cap was reached, "אשר תקרה נוספת" adds one more cap for this month only (installed app, sample.addCap).
+(function(){
+  const BILL='https://platform.claude.com/settings/billing';
+  const css=document.createElement('style');css.textContent='.lim-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.lim-acts button{border:0;border-radius:999px;padding:7px 14px;font:inherit;font-size:var(--f13,13px);font-weight:600;background:var(--c1,#6d4aff);color:#fff;cursor:pointer}';document.head.appendChild(css);
+  function openUrl(u){const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+  async function addCap(btn){
+    const s=(typeof oziSample!=="undefined"&&oziSample);if(!s||typeof s.addCap!=='function'){showToast('צריך את הגרסה החדשה של האפליקציה בטלפון',null);return}
+    btn.disabled=true;
+    try{const r=await s.addCap();btn.textContent='התקרה לחודש הזה: '+Math.round(r.capIls)+' ש"ח';showToast('אפשר לשלוח שוב את ההודעה',null);try{oziLogErr('chat-cap-add',JSON.stringify(r))}catch(e){}}
+    catch(e){btn.disabled=false;showToast('לא הצלחתי להגדיל את התקרה',null)}
+  }
+  function lastAi(){const bs=document.querySelectorAll('#msgs .msg.ai');return bs[bs.length-1]}
+  function decorate(kind,b){
+    b=b||lastAi();if(!b||b.querySelector('.lim-acts'))return;
+    const w=document.createElement('div');w.className='lim-acts';const btn=document.createElement('button');
+    if(kind==='credit'){btn.textContent='פתח את דף הטעינה';btn.onclick=e=>{e.stopPropagation();openUrl(BILL)}}
+    else{const c=(typeof oziSample!=="undefined"&&oziSample)&&typeof (typeof oziSample!=="undefined"&&oziSample).addCap==='function';if(!c)return;btn.textContent='אשר תקרה נוספת לחודש הזה';btn.onclick=e=>{e.stopPropagation();addCap(btn)}}
+    w.appendChild(btn);b.appendChild(w);
+  }
+  window.oziLimitDecorate=decorate;
+  if(typeof addMsg!=='function')return;
+  const _am=addMsg;addMsg=function(txt,role,...r){const out=_am.call(this,txt,role,...r);
+    try{if(role==='ai'&&typeof txt==='string'){
+      if(/נגמרה היתרה בחשבון Claude/.test(txt)){const b=lastAi();setTimeout(()=>decorate('credit',b),0)}
+      else if(/הגעת לתקרה החודשית/.test(txt)){const b=lastAi();setTimeout(()=>decorate('cap',b),0)};}}catch(e){}
+    return out};
+})();
 </script>
 </body></html>
 </body></html>
