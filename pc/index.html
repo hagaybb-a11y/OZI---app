@@ -3224,6 +3224,7 @@ function renderDash() {
   const openSubcats = new Set();
   document.querySelectorAll('.domain-card.open').forEach(el => openDomains.add(el.id.replace('dc-','')));
   document.querySelectorAll('[id^="st-"]').forEach(el => { if(el.style.display!=='none') openSubcats.add(el.id); });
+  const openPd = [...document.querySelectorAll('#panel-dash [id^="pd-"]')].filter(e=>e.style.display==='block').map(e=>e.id); // v9.140.1: expanded projects stay expanded too
   // בפתיחה ראשונה — הכל סגור
   const firstRender = !document.querySelector('.domain-card');
   const el = document.getElementById('panel-dash');
@@ -3415,6 +3416,7 @@ function renderDash() {
   if(!firstRender) {
     openDomains.forEach(id => document.getElementById('dc-'+id)?.classList.add('open'));
     openSubcats.forEach(id => { const el = document.getElementById(id); if(el) el.style.display='block'; });
+    openPd.forEach(id => { const el = document.getElementById(id); if(el) el.style.display='block'; const c = document.getElementById(id+'-chev'); if(c) c.style.transform='rotate(90deg)'; });
   }
 }
 
@@ -6412,7 +6414,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.140';
+const OZI_VER='9.140.2';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -7288,10 +7290,11 @@ onDragStart=function(e){e.preventDefault()};
 (function(){
   const _sf=showFiltered;
   showFiltered=function(type){
-    if(!['out','home_loc','all'].includes(type))return _sf(type);
-    const loc=type==='out'?'out':type==='home_loc'?'home':null;
-    const list=tasks.filter(t=>!t.done&&t.priority!=='routine'&&!(window.oziRest&&oziRest(t))&&(!loc||t.location===loc));
-    const title=loc?locIc(loc,15)+(loc==='out'?' משימות בחוץ':' משימות בבית'):'📋 כל המשימות הפתוחות';
+    if(!['out','home_loc','all','urgent','important'].includes(type))return _sf(type);
+    // v9.140.2 (the user: an urgent task moved to tomorrow didn't rise to the top): the urgent and important lists use the same order, nearest date first
+    const loc=type==='out'?'out':type==='home_loc'?'home':null,pri=type==='urgent'?t=>t.priority==='urgent'||t.priority==='yellow':type==='important'?t=>t.priority==='important':null;
+    const list=tasks.filter(t=>!t.done&&t.priority!=='routine'&&!(window.oziRest&&oziRest(t))&&(!loc||t.location===loc)&&(!pri||pri(t)));
+    const title=pri?(type==='urgent'?'משימות דחופות':'משימות חשובות'):loc?locIc(loc,15)+(loc==='out'?' משימות בחוץ':' משימות בבית'):'📋 כל המשימות הפתוחות';
     const _soon=addDays(ymd(new Date()),7),_nr=t=>t.dueDate&&dPart(t.dueDate)<=_soon?0:1,_rk=t=>window.oziDomRank?oziDomRank(t):0;const byDue=(a,b)=>_nr(a)-_nr(b)||(_nr(a)===0?(a.dueDate).localeCompare(b.dueDate):0)||_rk(a)-_rk(b)||(a.dueDate||'9999').localeCompare(b.dueDate||'9999')||a.id-b.id;
     const groups=[['דחוף','var(--red)',t=>t.priority==='urgent'||t.priority==='yellow'],['חשוב','var(--orange)',t=>t.priority==='important'],['רגיל','var(--green)',t=>!['urgent','yellow','important'].includes(t.priority)]];
     let html=`<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px"><div style="font-size:var(--f15);font-weight:700">${title} (${list.length})</div><button onclick="closeFilterModal()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;line-height:1">✕</button></div>`;
@@ -13009,9 +13012,10 @@ setInterval(oziMorningCheck,10*60*1000);
     try{root.querySelectorAll('.sp-body').forEach(b=>b.querySelectorAll('div').forEach(d=>{if(d.closest('.sp-clamp')||d.querySelector('input,select,button,textarea,label,div,svg'))return;if((d.textContent||'').trim().length<90)return;d.classList.add('sp-clamp');d.title='הקש להרחבה';d.addEventListener('click',()=>d.classList.toggle('op'))}))}catch(e){}
     if(want&&(SEC2PAGE[want]||page[want]))openPage(SEC2PAGE[want]||want);
   }
-  function openPage(k){const box=document.getElementById('settingsBox');if(!box)return;snap=lsAll();curPage=k;
+  let listTop=0;
+  function openPage(k){const box=document.getElementById('settingsBox');if(!box)return;snap=lsAll();if(!curPage)listTop=box.firstElementChild.scrollTop;curPage=k;
     box.classList.add('sp-in');box.querySelectorAll('.sp-page').forEach(p=>p.classList.toggle('on',p.dataset.k===k));box.firstElementChild.scrollTop=0}
-  function closePage(){const box=document.getElementById('settingsBox');curPage=null;setOpen=null;if(!box)return;box.classList.remove('sp-in');box.querySelectorAll('.sp-page').forEach(p=>p.classList.remove('on'));box.firstElementChild.scrollTop=0}
+  function closePage(){const box=document.getElementById('settingsBox');curPage=null;setOpen=null;if(!box)return;box.classList.remove('sp-in');box.querySelectorAll('.sp-page').forEach(p=>p.classList.remove('on'));box.firstElementChild.scrollTop=listTop}
   function cancel(){const had=snap&&JSON.stringify(snap)!==JSON.stringify(lsAll());restore();snap=null;
     if(had){setOpen=null;document.getElementById('settingsBox')?.remove();showSettings()}else closePage()}
   // late layers: a .set-sec added after the build gets a page too; anything added straight into the card goes into the open page or the list
@@ -13548,6 +13552,62 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
     cp.execute=async function(x){const ids=new Set(tasks.map(t=>t.id));const res=await ex.call(this,x);let ch=false;
       (x.tasks||[]).filter(has).forEach(i=>{const t=tasks.find(t=>!ids.has(t.id)&&!t.rel&&t.name===String(i.name)&&projOf(t.projectId));if(t){setRel(t,i.days_before);ch=true}});
       if(ch){save();rerenderCurrent()}return res}}
+})();
+</script>
+<script>
+// ══ v9.140.1 (the user's rule, 2026-12-27): closing any edit window returns to exactly where he was: same screen, same expanded parts, same scroll, and the window he came from (search results, a project, a filtered list, the week, "מה עכשיו?"). One shared keeper: it notes the place when a window opens and restores it when that window closes, whatever closed it (save, cancel, delete, ✕) ══
+(function(){
+  const $=id=>document.getElementById(id);
+  const WIN=['modalOverlay','projectModalOverlay','filterModalOverlay','notepadOverlay'];
+  const BACK=['srchOverlay','weekOverlay','sugOverlay','tiOverlay']; // windows that close themselves when a row in them is opened
+  const isOpen=id=>!!$(id)?.classList.contains('open');
+  const box=id=>$(id)?.querySelector('.modal');
+  const place=()=>{const pn=document.querySelector('.panel.on');const ov={};[...BACK,'filterModalOverlay'].forEach(id=>{if(isOpen(id))ov[id]=box(id)?.scrollTop||0});
+    return{at:Date.now(),panel:pn?.id||'',top:pn?.scrollTop||0,ov,fm:fmWhat,ti:tiArgs}};
+  // what the shared "filter" window shows: a filtered list or one project
+  let fmWhat=null,tiArgs=null;
+  const _sf=showFiltered;showFiltered=function(type){fmWhat={k:'f',v:type};return _sf.apply(this,arguments)};
+  const _pd=openProjectDetail;openProjectDetail=function(pid){fmWhat={k:'p',v:pid};return _pd.apply(this,arguments)};
+  const _ti=window.showTaskInfo;if(_ti)window.showTaskInfo=function(id,back){tiArgs=[id,back];return _ti.apply(this,arguments)};
+  let click=null;document.addEventListener('click',()=>{click=place()},true);
+  const from={},was={};let ours=0;
+  const toTop=(el,y)=>{if(el&&Math.abs(el.scrollTop-y)>1)el.scrollTop=y};
+  function reopen(id,o){const y=o.ov[id];
+    if(id==='filterModalOverlay'){const w=o.fm;if(!w)return;ours=Date.now();
+      if(w.k==='p'){if(!projects.some(p=>p.id===w.v)){$(id).classList.remove('open');return}openProjectDetail(w.v)}else showFiltered(w.v)}
+    else if(id==='srchOverlay'){$(id).classList.add('open');$('srQ')?.dispatchEvent(new Event('input'));setTimeout(()=>toTop(box(id),y),190)}
+    else if(id==='weekOverlay')window.showWeekReview?.();
+    else if(id==='tiOverlay'){const [tid,back]=o.ti||[];const t=tasks.find(x=>x.id==tid);if(t&&!t.done)window.showTaskInfo(tid,back);else if(back)back()}
+    else if(id==='sugOverlay')window.showSuggest?.(true);
+    toTop(box(id),y);setTimeout(()=>{if(isOpen(id))toTop(box(id),y)},60)} // again once the ✕ row was added on top
+  function closed(id){
+    if(WIN.some(isOpen)&&!(id==='modalOverlay'&&!isOpen('projectModalOverlay')&&!isOpen('notepadOverlay')))return; // another window took over; its closing brings us back
+    const o=from[id];if(!o)return;delete from[id];
+    const pn=document.querySelector('.panel.on');
+    if(pn&&pn.id===o.panel){toTop(pn,o.top);setTimeout(()=>{if(document.querySelector('.panel.on')===pn&&!WIN.some(w=>w!=='filterModalOverlay'&&isOpen(w)))toTop(pn,o.top)},100)}
+    if('filterModalOverlay' in o.ov)reopen('filterModalOverlay',o);
+    else{if(id!=='filterModalOverlay'&&id!=='notepadOverlay'&&isOpen('filterModalOverlay')){delete from.filterModalOverlay;$('filterModalOverlay').classList.remove('open')} // saving used to pop the project window up
+      const b=BACK.filter(x=>x in o.ov&&!isOpen(x));const top=b.includes('tiOverlay')?'tiOverlay':b[b.length-1];if(top)reopen(top,o)}
+  }
+  function check(){
+    const now=WIN.map(id=>[id,isOpen(id)]);const shut=now.filter(([id,v])=>was[id]&&!v),opened=now.filter(([id,v])=>!was[id]&&v);now.forEach(([id,v])=>was[id]=v);
+    opened.forEach(([id])=>{if(id==='filterModalOverlay'&&Date.now()-ours<500&&from[id])return; // reopened by us: its own way back stays
+      // a window that replaces another one (task form ⇄ project form) keeps the first one's way back
+      const prev=shut.find(([s])=>s!=='filterModalOverlay'&&from[s]);
+      if(prev&&id!=='filterModalOverlay'){from[id]=from[prev[0]];delete from[prev[0]];return}
+      const c=click&&Date.now()-click.at<1500?click:null,n=place();
+      from[id]=c?{...n,top:c.panel===n.panel?c.top:n.top,ov:{...n.ov,...c.ov},fm:'filterModalOverlay' in c.ov?c.fm:n.fm,ti:'tiOverlay' in c.ov?c.ti:n.ti}:n;
+      if(id==='filterModalOverlay')delete from[id].ov.filterModalOverlay});
+    shut.forEach(([id])=>setTimeout(()=>{if(!isOpen(id))closed(id)},0));
+  }
+  const mo=new MutationObserver(check);WIN.forEach(id=>{const e=$(id);if(e){was[id]=isOpen(id);mo.observe(e,{attributes:true,attributeFilter:['class']})}});
+
+  // the notepad: going back from a note, list, notebook or drawing returns to the same place in its list
+  const m=$('notepadMain');if(m){const pos={};let list='';
+    const tab=()=>m.querySelector('.np-tabs')?(window.__npTab||'notes'):'';
+    m.addEventListener('scroll',()=>{const t=tab();if(t&&t===list)pos[t]=m.scrollTop},{passive:true});
+    new MutationObserver(()=>{const t=tab();if(t===list)return;const back=!list&&t;list=t;if(back&&pos[t])toTop(m,pos[t]);else if(t)pos[t]=m.scrollTop}).observe(m,{childList:true});
+    new MutationObserver(()=>{if(!isOpen('notepadOverlay'))for(const k in pos)delete pos[k]}).observe($('notepadOverlay'),{attributes:true,attributeFilter:['class']})}
 })();
 </script>
 </body></html>
