@@ -3240,7 +3240,7 @@ function renderDash() {
   <div class="panel-header" style="margin:14px 0 10px">
     <div class="panel-header-title">תחומי חיים</div>
     <div class="panel-header-btns">
-      <button onclick="toggleEdit()" class="edit-btn ${editMode?'active':''}" id="editBtn" style="font-size:var(--f11);padding:4px 8px">${editMode?'✅ סיום':'✏️ ערוך'}</button>
+      <button onclick="toggleEdit()" class="edit-btn oz-edit ${editMode?'active':''}" id="editBtn">${editMode?'סיום':'ערוך'}</button>
       <button onclick="expandAllDomains()" class="btn-expand-collapse">＋</button>
       <button onclick="collapseAllDomains()" class="btn-expand-collapse">－</button>
     </div>
@@ -3404,7 +3404,7 @@ function renderDash() {
       html += `</div>`;
     });
 
-    if(dom.id==='wishlist') html += `<button class="wish-cat-btn" onclick="openWishCats();event.stopPropagation()">✏️ ערוך קטגוריות</button>`;
+    if(dom.id==='wishlist') html += `<button class="wish-cat-btn" onclick="openWishCats();event.stopPropagation()">ערוך קטגוריות</button>`;
     html += `</div></div>`;
   });
 
@@ -4455,7 +4455,7 @@ document.getElementById('btn-notepad').innerHTML = I.notepad + '<span>פנקס</
 </script>
 <script>
 // ══ v6.9: מסד הנתונים של OZI. כל הנתונים נשמרים בחשבון של המשתמש (artifact db), כך שכל מכשיר רואה את אותו OZI ══
-const DB_KEYS=['ozi_errlog','ozi_profile','ozi_links','ozi_plans','ozi_place','projects_v74','sheet_imported_v7','routines_v71','routines_v72','conflicts_seen','tasks','projects','domains','notepad','shopping','smart_lists','cal_links','mail_seen','routines_declined','sheet_extras','mirror_hash'];
+const DB_KEYS=['ozi_errlog','ozi_profile','ozi_links','ozi_place','projects_v74','sheet_imported_v7','routines_v71','routines_v72','conflicts_seen','tasks','projects','domains','notepad','shopping','smart_lists','cal_links','mail_seen','routines_declined','sheet_extras','mirror_hash'];
 const DB_CHUNK=90000; // chars per doc (doc limit is 256 KiB; Hebrew is 2 bytes per char)
 let oziDb=null, oziDbCol=null, dbApplying=false, dbTimers={}, dbWriting=Promise.resolve(), dbOk=false;
 const _lsSetRaw=Storage.prototype.setItem;
@@ -4651,6 +4651,30 @@ function uiDialog(msg,{input=false,ok='אישור',cancel='ביטול',value=''}
     document.body.appendChild(o); (inp||o.querySelector('.dlg-ok')).focus();
   });
 }
+// v9.144 (the user: a value you can edit should look like it, the same way everywhere): one "ערוך" button (.oz-edit) and one small form for every typed value.
+// fields: {k,label,value,type,opts:[[v,l]],ph,min,max,step}. Resolves with the values, null (ביטול), or {del:true}
+function oziForm(title,fields,{del}={}){
+  return new Promise(res=>{
+    const o=document.createElement('div');o.className='oz-form';
+    o.innerHTML=`<form class="bx" novalidate><h3></h3><div class="fl"></div><div class="bt"><button type="submit" class="pr">שמור</button><button type="button" class="no">ביטול</button>${del?'<button type="button" class="dl"></button>':''}</div></form>`;
+    o.querySelector('h3').textContent=title;const box=o.querySelector('.fl'),I={};
+    fields.forEach(f=>{const l=document.createElement('label');l.className='f';if(f.label){const t=document.createElement('span');t.textContent=f.label;l.append(t)}
+      let i;if(f.opts){i=document.createElement('select');i.className='modal-select';i.dataset.lb=f.label||title;f.opts.forEach(([v,x])=>i.add(new Option(x,v,false,String(v)===String(f.value))))}
+      else{i=document.createElement('input');i.className='modal-input';i.type=f.type||'text';if(i.type==='number')i.inputMode='decimal';i.value=f.value??'';if(f.ph)i.placeholder=f.ph;['min','max','step','maxLength'].forEach(k=>{if(f[k]!=null&&f[k]!==''&&f[k]!==-1)i[k]=f[k]})}
+      if(!f.label)i.setAttribute('aria-label',title);l.append(i);box.append(l);I[f.k]=i});
+    const done=v=>{o.remove();res(v)};
+    o.querySelector('form').onsubmit=e=>{e.preventDefault();const v={};for(const f of fields){v[f.k]=I[f.k].value.trim();if(f.req&&!v[f.k]){I[f.k].focus();return}}done(v)};
+    o.querySelector('.no').onclick=()=>done(null);o.onclick=e=>{if(e.target===o)done(null)};
+    const d=o.querySelector('.dl');if(d){d.textContent=del;d.onclick=()=>done({del:true})}
+    document.body.appendChild(o);const f=box.querySelector('input');if(f){f.focus();if(f.type!=='number')f.setSelectionRange(f.value.length,f.value.length);else f.select()}
+  });
+}
+{const st=document.createElement('style');st.textContent=`.oz-edit{flex:none;min-height:38px;padding:0 14px!important;border-radius:19px!important;border:0!important;background:var(--c1l)!important;color:var(--c1)!important;font-family:inherit;font-size:var(--f13)!important;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.oz-form{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px}
+.oz-form .bx{background:var(--s1);border-radius:18px;padding:18px;width:min(380px,100%);box-sizing:border-box;box-shadow:var(--shadow-lg);margin:0}.oz-form h3{margin:0 0 14px;font-size:var(--f16);font-weight:800;color:var(--text)}
+.oz-form .fl{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}.oz-form .f{flex:1 1 40%;min-width:0;font-size:var(--f12);color:var(--muted);font-weight:600}.oz-form .f:first-child{flex-basis:100%}.oz-form .f span{display:block;margin-bottom:5px}
+.oz-form .f input,.oz-form .f select{width:100%;box-sizing:border-box;min-height:46px;font-size:16px}
+.oz-form .bt{display:flex;gap:8px}.oz-form .bt button{min-height:44px;border-radius:12px;padding:0 18px;font-family:inherit;font-size:var(--f14);font-weight:700;cursor:pointer;border:1px solid var(--border2);background:var(--s1);color:var(--text)}.oz-form .bt .pr{border:0;background:var(--c1);color:#fff}.oz-form .bt .dl{margin-inline-start:auto;border:0;background:none;color:var(--red);padding:0 6px}`;document.head.appendChild(st)}
 const uiConfirm=m=>uiDialog(m);
 const uiPrompt=m=>uiDialog(m,{input:true});
 const uiAlert=m=>uiDialog(m,{cancel:''});
@@ -5007,7 +5031,7 @@ function oziGcalSection(base){
     h+=`<div style="background:var(--s2);border:1px solid var(--border);border-right:3px solid ${ev.fromOzi?'var(--c4)':'var(--c3)'};border-radius:12px;padding:10px 14px;margin-bottom:6px;display:flex;align-items:center;gap:10px">
       <div style="font-size:var(--f11);font-weight:700;color:var(--c3);flex-shrink:0;width:40px">${ev.allDay?'כל היום':oziEsc(ev.time)}</div>
       <div style="flex:1;min-width:0"><div style="font-size:var(--f13);font-weight:600">${oziEsc(ev.title)}</div>${ev.end?`<div style="font-size:var(--f11);color:var(--muted)">עד ${oziEsc(ev.end)}</div>`:''}${ev.fromOzi?`<div style="font-size:var(--f10);color:var(--c4)">משימה מ־OZI</div>`:''}</div>
-      <button onclick="editGcalEvent('${day}','${oziEsc(ev.id)}')" title="עריכה" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:var(--f13)">✏️</button>
+      <button onclick="editGcalEvent('${day}','${oziEsc(ev.id)}')" class="oz-edit">ערוך</button>
       <button onclick="deleteGcalEvent('${day}','${oziEsc(ev.id)}')" title="מחיקה" style="background:none;border:none;color:var(--muted2);cursor:pointer;font-size:var(--f14)">✕</button>
     </div>`;
   });
@@ -5047,9 +5071,11 @@ async function createRoutineEvent(t){
   return p.id||p.event?.id||null;
 }
 function scheduleCalSync(){if(!oziMcp)return;clearTimeout(calTimer);calTimer=setTimeout(runCalSync,5000)}
+// v9.144: what the last sync failed on, '' when all is well (settings → חיבורים shows it only then)
+let calFail='';window.oziCalFail=()=>calFail;
 async function runCalSync(){
   if(!oziMcp)return; if(calSyncing){calDirty=true;return}
-  calSyncing=true;calDirty=false;
+  calSyncing=true;calDirty=false;let bad=0,err='';
   try{
     // tasks with a date (or date + time), projects included
     const creates=tasks.filter(t=>calEligible(t)&&!calLinks[t.id]);
@@ -5057,7 +5083,7 @@ async function runCalSync(){
     else for(const t of creates){try{ // v9.141.2: one failing task no longer stops the sync of all the others
       const p=pay(await gcall(GCAL,'create_event',{summary:t.name,...taskTimes(t.dueDate,t.dur),colorId:colorFor(t),description:`נוצר מ־OZI · ${domName(t.domain)}${t.notes?' · '+t.notes:''}`,availability:'AVAILABILITY_FREE',notificationLevel:'NONE'}));
       calLinks[t.id]={eventId:p.id||p.event?.id||null,sig:calSig(t)};lsSet('cal_links',calLinks);
-    }catch(e){try{oziLogErr('cal-task-create',t.name+' '+t.dueDate+': '+(e&&e.message||e))}catch(x){}}}
+    }catch(e){bad++;try{oziLogErr('cal-task-create',t.name+' '+t.dueDate+': '+(e&&e.message||e))}catch(x){}}}
     for(const [tid,link] of Object.entries(calLinks)){try{
       if(tid.startsWith('r')||tid.startsWith('q'))continue;
       const t=tasks.find(x=>x.id===+tid);
@@ -5077,7 +5103,7 @@ async function runCalSync(){
       const msg=String(e&&e.message||e);const t=tasks.find(x=>x.id===+tid);try{oziLogErr('cal-task-update',(t?t.name+' '+t.dueDate:tid)+': '+msg)}catch(x){}
       if(t&&calEligible(t)&&/invalid (start|end)/i.test(msg)){ // whole day <-> hour can't be changed in place: the task's own event is replaced
         try{await gcall(GCAL,'delete_event',{eventId:link.eventId,notificationLevel:'NONE'})}catch(x){}delete calLinks[tid];calDirty=true}
-      else if(/404|not ?found|deleted|gone|410/i.test(msg)){if(t&&calEligible(t))delete calLinks[tid];calDirty=true}}}
+      else if(/404|not ?found|deleted|gone|410/i.test(msg)){if(t&&calEligible(t))delete calLinks[tid];calDirty=true}else bad++}}
     lsSet('cal_links',calLinks);
     // routines as fixed recurring events
     const routines=tasks.filter(t=>t.priority==='routine'&&routineRule(t));
@@ -5104,7 +5130,8 @@ async function runCalSync(){
     lsSet('cal_links',calLinks);
     if(typeof syncDueRoutines==='function')await syncDueRoutines();
     Object.keys(gcalCache).forEach(k=>delete gcalCache[k]);
-  }catch(e){showToast('⚠️ יומן: '+mcpErrText(e).replace('Google Sheets',GCAL),null)}
+  }catch(e){err=mcpErrText(e).replace('Google Sheets',GCAL);showToast('⚠️ יומן: '+mcpErrText(e).replace('Google Sheets',GCAL),null)}
+  calFail=err||(bad?bad===1?'משימה אחת לא נכנסה ליומן':bad+' משימות לא נכנסו ליומן':'');
   calSyncing=false; if(calDirty)runCalSync();
 }
 function addRoutinesToCalendar(){lsSet('routines_declined',false);runCalSync()}
@@ -5734,7 +5761,7 @@ function nextAnnual(p,from){
   }
   const x=new Date(from+'T12:00:00');
   for(let i=0;i<800;i++){const parts=hebFmt.formatToParts(x);const mm=parts.find(q=>q.type==='month').value,dd=+parts.find(q=>q.type==='day').value;
-    if(dd===a.d&&hebMonthOk(a.m,mm))return holCache[k]=ymd(x);x.setDate(x.getDate()+1)}
+    if(hebMonthOk(a.m,mm)){if(dd===a.d)return holCache[k]=ymd(x);if(a.d===30&&dd===29){const y=new Date(x);y.setDate(y.getDate()+1);if(hebOf(ymd(y)).d===1)return holCache[k]=ymd(x)}}x.setDate(x.getDate()+1)}
   return null;
 }
 const nextHoliday=(pid,from)=>nextAnnual(projects.find(p=>p.id===pid)||{},from);
@@ -6118,85 +6145,18 @@ routineRule=function(t){
 const _routinesForDay85=routinesForDay;
 routinesForDay=function(base){const l=_routinesForDay85(base);return base.getDay()===5?l.filter(t=>!shabbatSkip(t)):l};
 </script><script>
-// ══ v8.6: OZI's files live in a Drive folder; a plan sheet (training plan etc.) is linked to a routine and keeps its calendar events up to date ══
+// ══ v8.6: OZI's files live in a Drive folder. (v9.144, the user: linking a Google Sheet to a routine is gone) ══
 const lsJ=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const lsJset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const oziLinks=()=>lsJ('ozi_links',{});
-const oziPlans=()=>lsJ('ozi_plans',[]);
 function openOziFolder(){
   const u=oziLinks().driveFolder;
   if(u&&/^https:\/\/drive\.google\.com\//.test(u)){const l=document.createElement('a');l.href=u;l.target='_blank';l.rel='noopener';document.body.appendChild(l);l.click();l.remove();return}
   setOpen='conn';showSettings();setTimeout(()=>{const d=document.getElementById('setDrive');if(d)d.open=true;document.getElementById('driveFolderIn')?.focus()},100);
   showToast('📁 הדבק בהגדרות קישור לתיקיית OZI ב־Google Drive',null);
 }
-const sheetIdOf=u=>(String(u).match(/\/d\/([A-Za-z0-9_-]{20,})/)||String(u).match(/^([A-Za-z0-9_-]{30,})$/)||[])[1]||'';
-// read a plan sheet: find the header row by its column names, any language
-function planParse(values){
-  const H=(values||[]).findIndex(r=>r.some(c=>/תאריך|date/i.test(c))&&r.some(c=>/מרחק|אימון|סוג|תיאור|workout|distance|session/i.test(c)));
-  if(H<0)return null;
-  const h=values[H].map(c=>String(c||''));
-  const col=re=>h.findIndex(c=>re.test(c));
-  const cD=col(/תאריך|date/i),cK=col(/מרחק.*מתוכנן|planned.*(dist|km)/i)>=0?col(/מרחק.*מתוכנן|planned.*(dist|km)/i):col(/מרחק|distance|km/i),cT=col(/סוג|אימון|תיאור|workout|session|description/i),cW=col(/^שבוע|week/i),cN=col(/^מס|^#|^no/i);
-  let pace=null;values.slice(0,H).forEach(r=>r.forEach((c,i)=>{if(/קצב יעד|target pace/i.test(c)&&/^\d{1,2}:\d{2}/.test(r[i+1]||''))pace=r[i+1]}));
-  const total=values.slice(H+1).filter(r=>parseDay(r[cD])).length;
-  const rows=[];
-  values.slice(H+1).forEach(r=>{const day=parseDay(r[cD]);if(!day)return;rows.push({day,km:cK>=0?parseFloat(r[cK]):null,type:cT>=0?String(r[cT]||''):'',week:cW>=0?r[cW]:'',n:cN>=0?r[cN]:'',total})});
-  return{rows,pace};
-}
-function parseDay(v){
-  v=String(v||'').trim();let m;
-  if((m=v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)))return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
-  if((m=v.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})$/))){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`}
-  return null;
-}
-function planEventFor(plan,row,t){
-  const km=row.km&&!isNaN(row.km)?(+row.km).toString():'';
-  const short=row.type.split(/ — |\(/)[0].trim();
-  const race=/מרוץ|race day|מרתון —/i.test(row.type);
-  const summary=race?`🏁 ${short||row.type}${km?' '+km+' ק"מ':''}`:`🏃 ${km?km+' ק"מ · ':''}${short||plan.name}`;
-  const desc=[`נוצר מ־OZI · שגרה · ${domName(t.domain)}`,'',`${plan.name}${row.week?' · שבוע '+row.week:''}${row.n?' · אימון '+row.n+' מתוך '+row.total:''}`,km?`מרחק: ${km} ק"מ`:'',row.type,plan.pace?`קצב יעד: ~${plan.pace} דק׳/ק"מ`:''].filter((x,i)=>x!==''||i===1).join('\n');
-  // a long session gets more time: distance × pace + 10 minutes, rounded up to 15
-  let end=null;const dur=+(t.routine.duration||60);
-  if(km&&plan.pace&&!race){const [pm,ps]=plan.pace.split(':').map(Number);const need=Math.ceil((km*(pm+ps/60)+10)/15)*15;if(need>dur){const [h,mi]=t.routine.time.split(':').map(Number);const e=h*60+mi+need;end=`${row.day}T${String(Math.floor(e/60)).padStart(2,'0')}:${String(e%60).padStart(2,'0')}:00`}}
-  return{summary,description:desc,end};
-}
+// the Google id of one occurrence of a routine's series
 function instanceId(base,day,time){const d=new Date(`${day}T${time}:00`);return base+'_'+d.toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'')}
-async function syncPlans(force){
-  if(!oziMcp)return;const plans=oziPlans();if(!plans.length)return;
-  let changed=false;const msgs=[];
-  for(const plan of plans){
-    try{
-      const t=tasks.find(x=>x.id===plan.routineId);const link=calLinks['r'+plan.routineId];
-      if(!t?.routine?.time||!link?.eventId){plan.status='השגרה המקושרת לא ביומן';continue}
-      const res=pay(await gcall('Google Sheets','get_values',{spreadsheetId:plan.sheetId,range:plan.tab?`'${plan.tab}'!A1:Z400`:'A1:Z400'}));
-      const parsed=planParse(res.values);if(!parsed){plan.status='לא מצאתי עמודת תאריך בגיליון';continue}
-      plan.pace=parsed.pace||plan.pace;
-      plan.applied=plan.applied||{};let n=0;
-      const today=ymd(new Date());
-      for(const row of parsed.rows){
-        if(row.day<today)continue;
-        const key=link.eventId+'|'+row.day,h=JSON.stringify([row.km,row.type,row.week,row.n,plan.pace,t.routine.time,t.routine.duration]);
-        if(!force&&plan.applied[key]===h)continue;
-        if(plan.seedOnly){plan.applied[key]=h;continue}
-        const ev=planEventFor(plan,row,t);
-        try{await gcall(GCAL,'update_event',{eventId:instanceId(link.eventId,row.day,t.routine.time),summary:ev.summary,description:ev.description,...(ev.end?{endTime:ev.end}:{}),notificationLevel:'NONE'});plan.applied[key]=h;n++}
-        catch(e){console.warn('plan row',row.day,e)}
-      }
-      delete plan.seedOnly;plan.status=`עודכן ${new Date().toLocaleString('he-IL',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})}`;plan.rows=parsed.rows.length;
-      if(n){msgs.push(`${plan.name}: ${n} אימונים עודכנו ביומן`)}changed=true;
-    }catch(e){plan.status='לא הצלחתי לקרוא את הגיליון';console.warn('plan',e)}
-  }
-  lsJset('ozi_plans',plans);
-  if(msgs.length)showToast('🏃 '+msgs.join(' · '),null);
-  if(document.getElementById('settingsBox'))showSettings();
-}
-async function addPlan(){
-  const url=document.getElementById('planUrlIn').value.trim(),rid=+document.getElementById('planRoutineIn').value,name=document.getElementById('planNameIn').value.trim()||'תכנית';
-  const sheetId=sheetIdOf(url);if(!sheetId){uiAlert('צריך קישור לגיליון Google (לא קובץ Excel). אפשר לפתוח את הקובץ בדרייב ולבחור "שמור כגיליון Google".');return}
-  const plans=oziPlans();plans.push({id:'pl'+Date.now(),name,sheetId,routineId:rid,applied:{}});lsJset('ozi_plans',plans);
-  showToast('🔗 התכנית קושרה. מעדכן את היומן…',null);await syncPlans(true);
-}
-function removePlan(id){lsJset('ozi_plans',oziPlans().filter(p=>p.id!==id));showSettings()}
 function saveDriveFolder(){const v=document.getElementById('driveFolderIn').value.trim();if(v&&!/^https:\/\/drive\.google\.com\//.test(v)){uiAlert('זה לא נראה כמו קישור ל־Google Drive.');return}lsJset('ozi_links',{...oziLinks(),driveFolder:v});showToast('📁 נשמר',null)}
 const _showSettings86=showSettings;
 showSettings=function(){
@@ -6204,29 +6164,12 @@ showSettings=function(){
   const card=document.querySelector('#settingsBox > div');if(!card)return;
   const inp='width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:10px;padding:9px 10px;color:var(--text);font-family:inherit;font-size:var(--f13);direction:ltr;text-align:right';
   const btn='padding:8px 12px;border-radius:10px;border:0;background:var(--c1);color:#fff;font-family:inherit;font-weight:700;font-size:var(--f13);cursor:pointer';
-  const evR=tasks.filter(t=>t.priority==='routine'&&t.routine?.time&&t.routine.kind!=='task');
   const sec=document.createElement('div');sec.style.cssText='margin-top:18px';
   sec.innerHTML=`<div class="modal-label">📁 תיקיית הקבצים של OZI</div>
-    <div style="display:flex;gap:6px;margin:6px 0 14px"><input id="driveFolderIn" style="${inp}" placeholder="https://drive.google.com/drive/folders/..."><button style="${btn}" onclick="saveDriveFolder()">שמור</button></div>
-    <div class="modal-label">🔗 תכניות שמתעדכנות ביומן</div>
-    <div style="font-size:var(--f12);color:var(--muted);margin:2px 0 6px">גיליון Google עם עמודת תאריך (למשל תכנית אימונים), מקושר לשגרה. כל שינוי בגיליון מתעדכן באירועים של השגרה ביומן.</div>
-    <div id="planList"></div>
-    <details style="margin-top:6px"><summary style="cursor:pointer;font-size:var(--f13);color:var(--c1)">+ קשר תכנית חדשה</summary>
-      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
-        <input id="planNameIn" style="${inp};direction:rtl" placeholder="שם התכנית, למשל: חצי מרתון">
-        <input id="planUrlIn" style="${inp}" placeholder="קישור לגיליון Google">
-        <select id="planRoutineIn" style="${inp};direction:rtl">${evR.map(t=>`<option value="${t.id}">${oziEsc(t.name)} (${t.routine.time})</option>`).join('')}</select>
-        <button style="${btn}" onclick="addPlan()">קשר ועדכן את היומן</button>
-      </div></details>`;
+    <div style="display:flex;gap:6px;margin:6px 0 14px"><input id="driveFolderIn" style="${inp}" placeholder="https://drive.google.com/drive/folders/..."><button style="${btn}" onclick="saveDriveFolder()">שמור</button></div>`;
   card.appendChild(sec);
   sec.querySelector('#driveFolderIn').value=oziLinks().driveFolder||'';
-  const pl=sec.querySelector('#planList');
-  oziPlans().forEach(p=>{const r=tasks.find(x=>x.id===p.routineId);const d=document.createElement('div');d.style.cssText='display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--border);font-size:var(--f13)';
-    d.innerHTML=`<div><div class="pn" style="font-weight:600"></div><div class="ps" style="font-size:var(--f11);color:var(--muted)"></div></div><div style="display:flex;gap:6px"><a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(p.sheetId)}/edit" style="font-size:var(--f12);color:var(--c1);text-decoration:none">פתח</a><button onclick="syncPlans(true)" style="background:none;border:0;color:var(--c1);font-family:inherit;font-size:var(--f12);cursor:pointer">סנכרן</button><button onclick="removePlan('${p.id}')" style="background:none;border:0;color:var(--red);font-family:inherit;font-size:var(--f12);cursor:pointer">נתק</button></div>`;
-    d.querySelector('.pn').textContent=p.name;d.querySelector('.ps').textContent=`${r?r.name:'שגרה חסרה'} · ${p.status||'עוד לא סונכרן'}`;pl.appendChild(d)});
 };
-// check the plans when OZI opens and every 3 hours
-(async()=>{try{await oziDbReady}catch(e){}setTimeout(()=>syncPlans(false),20000);setInterval(()=>syncPlans(false),3*3600*1000)})();
 </script><script>
 // ══ v8.7: short date in the header on a phone ("יום ה׳ 3.12") ══
 function shortHdrDate(){
@@ -6357,7 +6300,7 @@ function applyProfileUi(){const h=document.getElementById('hdrDateHebrew');if(h)
 const START_SCREENS=[['dash','תחומים'],['today','היום'],['tasks','משימות'],['projects','פרויקטים'],['routines','שגרות']];
 const SET_SECTIONS=[
   ['general','👤','כללי','שם ומסך פתיחה'],
-  ['conn','🔌','חיבורים','יומן, מייל, תיקייה ותכניות'],
+  ['conn','🔌','חיבורים','יומן, מייל ותיקייה'],
   ['domains','🧭','תחומי חיים','התחומים שלך וצבעיהם'],
   ['place','📍','מיקום וזמנים','לזמני היום ולשבת'],
   ['jewish','✡️','אורח חיים יהודי','חגים, שבת וזמנים'],
@@ -6375,7 +6318,7 @@ showSettings=function(){
   card.style.maxHeight='88vh';card.style.overflowY='auto';
   // the pieces the older code built: header, location block, holidays, folder + plans
   const kids=[...card.children],head=kids[0];
-  const holSec=kids.find(k=>k.innerHTML.includes('חגים כפרויקטים')),planSec=kids.find(k=>k.querySelector?.('#planList'));
+  const holSec=kids.find(k=>k.innerHTML.includes('חגים כפרויקטים')),planSec=kids.find(k=>k.querySelector?.('#driveFolderIn'));
   const placeNodes=kids.filter(k=>k!==head&&k!==holSec&&k!==planSec);
   const folderNodes=planSec?[...planSec.children].slice(0,2):[];
   head.querySelector('div').textContent='⚙️ הגדרות';
@@ -6428,7 +6371,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.143.5';
+const OZI_VER='9.144.1';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -6572,34 +6515,22 @@ runCalSync=async function(...a){
   try{await dedupeRoutineSeries(before!==after)}catch(e){}
   return r;
 };
-// chat: read a linked plan (e.g. a training plan sheet)
-OZI_TOOLS.push({name:'read_plan',description:'קורא תכנית מקושרת (גיליון Google, למשל תכנית אימונים) ומחזיר את השורות שלה: תאריך, מרחק, סוג וכו׳. בלי name מחזיר את רשימת התכניות.',
-  inputSchema:{type:'object',properties:{name:{type:'string',description:'שם התכנית או חלק ממנו'},from:{type:'string',description:'YYYY-MM-DD, אופציונלי'},to:{type:'string',description:'YYYY-MM-DD, אופציונלי'}}},
-  async execute(x){
-    const plans=oziPlans();if(!plans.length)return{plans:[],note:'אין תכניות מקושרות. מקשרים בהגדרות ← חיבורים וגיבוי.'};
-    if(!x.name)return{plans:plans.map(p=>({name:p.name,routine:tasks.find(t=>t.id===p.routineId)?.name||''}))};
-    const p=plans.find(q=>q.name.includes(String(x.name))||String(x.name).includes(q.name))||plans[0];
-    const res=pay(await gcall('Google Sheets','get_values',{spreadsheetId:p.sheetId,range:p.tab?`'${p.tab}'!A1:Z400`:'A1:Z400'}));
-    const v=res.values||[];const parsed=planParse(v);
-    let rows=v;
-    if(parsed&&parsed.rows){rows=parsed.rows;if(x.from)rows=rows.filter(r=>!r.day||r.day>=x.from);if(x.to)rows=rows.filter(r=>!r.day||r.day<=x.to)}
-    return{name:p.name,pace:parsed?.pace||'',rows:rows.slice(0,120)};
-  }});
-const _snap95=oziSnapshot;oziSnapshot=function(){const pl=oziPlans();return _snap95()+(pl.length?`\n\nתכניות מקושרות (קרא עם read_plan): ${pl.map(p=>p.name).join(', ')}`:'')};
-// ══ v9.6: the chat can see, read and edit every file linked to OZI (the Drive folder + linked plans) ══
+// chat: one search tool for what is not in the snapshot. The layers below add its fields: notes, people, mail (it was read_plan; the 16-tool limit is full)
+OZI_TOOLS.push({name:'lookup',description:'חיפוש מידע שלא מופיע בנתונים שקיבלת. בכל קריאה ממלאים שדה אחד.',inputSchema:{type:'object',properties:{}},
+  async execute(){throw new Error('צריך למלא שדה אחד: note, person או mail')}});
+// ══ v9.6: the chat can see, read and edit every file linked to OZI (the Drive folder) ══
 const GDRIVE='Google Drive';
 const folderId=()=>{const m=String(oziLinks().driveFolder||'').match(/folders\/([A-Za-z0-9_-]+)/);return m?m[1]:''};
 async function oziFiles(){
   const out=new Map();
-  oziPlans().forEach(p=>out.set(p.sheetId,{id:p.sheetId,title:p.name,type:'sheet',plan:true}));
   const f=folderId();
   if(f){try{const r=pay(await gcall(GDRIVE,'search_files',{query:`'${f}' in ancestors and trashed = false`,excludeContentSnippets:true,pageSize:100}));
     (r.files||[]).forEach(x=>{if(/folder$/.test(x.mimeType))return;out.set(x.id,{id:x.id,title:x.title,type:/spreadsheet/.test(x.mimeType)?'sheet':/document/.test(x.mimeType)?'doc':x.mimeType,modified:x.modifiedTime,url:x.viewUrl})})}catch(e){oziLogErr('oziFiles',e)}}
   return [...out.values()];
 }
-async function mustBeOzi(id){const fs=await oziFiles();const f=fs.find(x=>x.id===id);if(!f)throw new Error('הקובץ הזה לא מקושר ל־OZI. אפשר לגשת רק לקבצים בתיקיית OZI או לתכניות מקושרות.');return f}
+async function mustBeOzi(id){const fs=await oziFiles();const f=fs.find(x=>x.id===id);if(!f)throw new Error('הקובץ הזה לא מקושר ל־OZI. אפשר לגשת רק לקבצים בתיקיית OZI.');return f}
 OZI_TOOLS.push(
- {name:'list_files',description:'מחזיר את כל הקבצים המקושרים ל־OZI: קבצים בתיקיית OZI ב־Drive ותכניות מקושרות (id, שם, סוג).',inputSchema:{type:'object',properties:{}},
+ {name:'list_files',description:'מחזיר את הקבצים שבתיקיית OZI ב־Drive (id, שם, סוג).',inputSchema:{type:'object',properties:{}},
   async execute(){const fs=await oziFiles();return fs.length?{files:fs}:{files:[],note:'אין קבצים. מגדירים תיקיית Drive בהגדרות ← חיבורים וגיבוי.'}}},
  {name:'read_file',description:'קורא קובץ מקושר. לגיליון אפשר לתת range (למשל \'גיליון1\'!A1:Z200). לקובץ אחר מחזיר את הטקסט שלו.',
   inputSchema:{type:'object',properties:{fileId:{type:'string'},range:{type:'string'}},required:['fileId']},
@@ -6614,7 +6545,6 @@ OZI_TOOLS.push(
   async execute(x){const f=await mustBeOzi(String(x.fileId));if(f.type!=='sheet')throw new Error('אפשר לערוך רק גיליונות');
     const rows=x.values||[];if(!(await uiConfirm(`OZI רוצה לעדכן את "${f.title}"\nטווח ${x.range} · ${rows.length} שורות. לעדכן?`)))throw new Error('המשתמש סירב');
     await gcall('Google Sheets','update_values',{spreadsheetId:f.id,range:String(x.range),values:rows});
-    if(f.plan&&typeof syncPlans==='function')setTimeout(()=>syncPlans(true),1500);
     oziAct('עודכן הקובץ: '+f.title);return{ok:true}}},
  {name:'append_sheet',description:'מוסיף שורות בסוף גיליון מקושר. המשתמש מתבקש לאשר.',
   inputSchema:{type:'object',properties:{fileId:{type:'string'},tab:{type:'string'},values:{type:'array',items:{type:'array',items:{}}}},required:['fileId','values']},
@@ -6628,7 +6558,7 @@ OZI_TOOLS.push(
     const inp=x.kind==='sheet'?{title:String(x.title),parentId:f,contentMimeType:'application/vnd.google-apps.spreadsheet'}:{title:String(x.title),parentId:f,contentMimeType:'text/plain',textContent:String(x.text||'')};
     const r=pay(await gcall(GDRIVE,'create_file',inp));oziAct('נוצר קובץ: '+x.title);return{id:r.id,url:r.viewUrl||''}}}
 );
-const _snap96=oziSnapshot;oziSnapshot=function(){return _snap96()+'\n\nקבצים: יש לך גישה לקבצים בתיקיית OZI ולתכניות המקושרות (list_files, read_file, write_sheet, append_sheet, create_file). מסמך Google קיים אפשר לקרוא אבל לא לערוך; אם צריך לשנות מסמך, הצע ליצור גרסה חדשה.'};
+const _snap96=oziSnapshot;oziSnapshot=function(){return _snap96()+'\n\nקבצים: יש לך גישה לקבצים בתיקיית OZI (list_files, read_file, write_sheet, append_sheet, create_file). מסמך Google קיים אפשר לקרוא אבל לא לערוך; אם צריך לשנות מסמך, הצע ליצור גרסה חדשה.'};
 // ══ v9.7: chat history is kept (synced across devices), opens at the latest message, scroll back like WhatsApp ══
 DB_KEYS.push('ozi_chat');
 const CHAT_MAX=400;
@@ -6935,8 +6865,8 @@ showSettings=function(){
     let pr;try{pr=oziTts.speak(`המילה היא: ${txt}. ${txt}.`,{language:'he'})}catch(e){oziLogErr('pron-play',e);showToast('לא הצלחתי להשמיע');return}
     Promise.resolve(pr).then(()=>{if(Date.now()-st<400)oziLogErr('pron-play','resolved instantly')}).catch(e=>{oziLogErr('pron-play',(e&&e.code||'')+' '+(e&&e.message||e));showToast('לא הצלחתי להשמיע'+(e&&e.code?' ('+e.code+')':''))})};
   const draw=()=>{const p=oziPron();
-    d.innerHTML=`<label class="modal-label">הגייה שלמדתי</label><div style="font-size:var(--f12);color:var(--muted);margin-bottom:8px">כתוב את המילה, ואיך לומר אותה. אפשר באותיות באנגלית (למשל Noa), ו־OZI ימיר לעברית מנוקדת. לחץ ▶ כדי לשמוע.</div><div class="pr-l"></div>
-    <div style="display:flex;gap:6px;margin-top:8px;align-items:center"><input class="pr-w" placeholder="מילה" style="${sInp};flex:1;min-width:0"><input class="pr-y" placeholder="איך לומר (Noa)" dir="auto" style="${sInp};flex:1;min-width:0"><button class="pr-t" aria-label="השמע" style="${ibS};color:var(--c1)">${IC_PLAY}</button><button class="pr-a" style="${sBtn};min-width:42px;min-height:42px">+</button></div>`;
+    d.innerHTML=`<label class="modal-label">הגייה שלמדתי</label><div style="font-size:var(--f12);color:var(--muted);margin-bottom:8px">כתוב את המילה, ואיך לומר אותה. אפשר באותיות באנגלית (למשל Asif), ו־OZI ימיר לעברית מנוקדת. לחץ ▶ כדי לשמוע.</div><div class="pr-l"></div>
+    <div style="display:flex;gap:6px;margin-top:8px;align-items:center"><input class="pr-w" placeholder="מילה, למשל אסיף" style="${sInp};flex:1;min-width:0"><input class="pr-y" placeholder="איך לומר, למשל אָסִיף" dir="auto" style="${sInp};flex:1;min-width:0"><button class="pr-t" aria-label="השמע" style="${ibS};color:var(--c1)">${IC_PLAY}</button><button class="pr-a" style="${sBtn};min-width:42px;min-height:42px">+</button></div>`;
     const l=d.querySelector('.pr-l');
     Object.entries(p).forEach(([w,y])=>{const r=document.createElement('div');r.style.cssText='display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:var(--f14)';
       r.innerHTML=`<span style="flex:1;font-weight:600"></span><span style="flex:1;color:var(--muted)"></span><button aria-label="השמע" style="${ibS};color:var(--c1)">${IC_PLAY}</button><button aria-label="מחק" style="${ibS};color:var(--red)">${IC_X}</button>`;
@@ -7776,9 +7706,9 @@ body.np-typing .np-done{display:flex}
   [...document.querySelectorAll('.bnav-extra button')].find(b=>/showNotepad/.test(b.getAttribute('onclick')||''))?.remove();
 })();
 
-// ══ v9.32: the chat reads notebook notes (merged into read_plan: the 16-tool limit is full) ══
+// ══ v9.32: the chat reads notebook notes (merged into lookup: the 16-tool limit is full) ══
 (function(){
-  const rp=OZI_TOOLS.find(t=>t.name==='read_plan');if(!rp)return;
+  const rp=OZI_TOOLS.find(t=>t.name==='lookup');if(!rp)return;
   const ex=rp.execute;
   rp.description+=' גם קורא פתקים מהפנקס: note = מילות חיפוש מהתיאור של הפתק (נושא, כותרת, מילים מהתוכן), או "*" לרשימת כל הפתקים. מחזיר את הפתק המתאים ביותר במלואו, ועוד התאמות אפשריות.';
   rp.inputSchema.properties.note={type:'string',description:'חיפוש פתק בפנקס, או "*" לרשימה'};
@@ -7802,7 +7732,7 @@ body.np-typing .np-done{display:flex}
   };
   if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function(){return _q()+`
 === פנקס ===
-המשתמש כותב פתקים בפנקס של OZI. כשהוא מבקש לקרוא פתק, לסכם אותו או "לגזור ממנו משימות": קרא אותו עם read_plan ושדה note (מילות חיפוש מהתיאור שלו, למשל "ישיבה סיכום"). אם יש כמה התאמות קרובות, שאל איזה.
+המשתמש כותב פתקים בפנקס של OZI. כשהוא מבקש לקרוא פתק, לסכם אותו או "לגזור ממנו משימות": קרא אותו עם lookup ושדה note (מילות חיפוש מהתיאור שלו, למשל "ישיבה סיכום"). אם יש כמה התאמות קרובות, שאל איזה.
 לגזירת משימות: עבור על השורות, הפק משימות ברורות שמתחילות בפועל (בלי שורות שכבר [בוצע] ובלי מידע שאינו פעולה), והסק לכל אחת תחום, דחיפות, תאריך, מיקום ופרויקט כמו בהוספה חכמה. הצג רשימה ממוספרת קצרה ושאל "להוסיף את כולן?". אחרי אישור, הוסף כל אחת עם add_task. אם הוא ביקש במפורש "תוסיף", הוסף מיד ודווח.`}}
 })();
 
@@ -8137,7 +8067,7 @@ body:not(.np-typing) .np-paper .np-hd>button[aria-label="עוד"]{margin-inline-
     const par=n.parentNode;if(!par)return;
     const tag=par.nodeName;
     if(tag==='SCRIPT'||tag==='STYLE'||tag==='TEXTAREA'||tag==='TITLE')return;
-    if(par.closest?.('#msgs,#replyBar,.oz-emo'))return; // v9.102: emoji stay as they are in the chat and in the shortcut list
+    if(par.closest?.('#msgs,#replyBar,#jBook,.oz-form'))return; // v9.102: emoji stay as they are in the chat and in the shortcut list
     if(tag==='OPTION'||par.closest?.('svg')){n.nodeValue=strip(t);return}
     const frag=document.createDocumentFragment();let last=0;RE.lastIndex=0;let m;
     while((m=RE.exec(t))){
@@ -8413,8 +8343,8 @@ document.querySelectorAll('#moreSheet .more-btn, .bnav-extra button').forEach(b=
     if(q&&dd&&!PEOPLE.some(p=>p.name===q)){const a=document.createElement('div');a.style.cssText='padding:9px 12px;cursor:pointer;color:var(--c1);font-weight:600;font-size:var(--f13);border-top:1px solid var(--border)';
       a.textContent='+ הוסף את "'+q+'"';a.onmousedown=e=>e.preventDefault();a.onclick=()=>{const p=addPerson(q,'',document.getElementById('domainSelect')?.value||'');if(p)togglePerson(p.id)};dd.appendChild(a)}
   };
-  // read_plan also looks people up: known list + Gmail senders
-  const rp=OZI_TOOLS.find(x=>x.name==='read_plan');
+  // lookup also looks people up: known list + Gmail senders
+  const rp=OZI_TOOLS.find(x=>x.name==='lookup');
   if(rp){const ex=rp.execute;rp.description+=' גם מחפש אדם: person = שם. מחזיר אנשים מוכרים בשם הזה (עם תיאור) ושולחי מייל בשם הזה מ־Gmail.';
     rp.inputSchema.properties.person={type:'string',description:'שם של אדם לחיפוש'};
     rp.execute=async function(x){
@@ -8428,7 +8358,7 @@ document.querySelectorAll('#moreSheet .more-btn, .bnav-extra button').forEach(b=
     }}
   if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function(){syncPeople();
     const list=PEOPLE.map(p=>p.name+(p.note?` (${p.note})`:'')).join(', ');
-    return _q()+`\n\n=== אנשים ===\nאנשים מוכרים: ${list||'אין'}.\nכשמוזכר שם: אם יש בדיוק אדם מוכר אחד בשם הזה, השתמש בו. אם יש כמה, שאל איזה (לפי התיאור). אם השם לא מוכר: חפש אותו עם read_plan ושדה person (מחזיר גם שולחים מ־Gmail), ושאל פעם אחת קצר מי זה, למשל "רונן כהן מהמייל? או מישהו אחר?". אחרי שהמשתמש אומר מי זה, הוסף בסוף התשובה שורה בדיוק כך: ⟦אדם|שם|תיאור קצר (קשר/הקשר)|מזהה תחום או ריק|מייל או ריק⟧. לא לשאול שוב על אדם שכבר מוכר.`}}
+    return _q()+`\n\n=== אנשים ===\nאנשים מוכרים: ${list||'אין'}.\nכשמוזכר שם: אם יש בדיוק אדם מוכר אחד בשם הזה, השתמש בו. אם יש כמה, שאל איזה (לפי התיאור). אם השם לא מוכר: חפש אותו עם lookup ושדה person (מחזיר גם שולחים מ־Gmail), ושאל פעם אחת קצר מי זה, למשל "רונן כהן מהמייל? או מישהו אחר?". אחרי שהמשתמש אומר מי זה, הוסף בסוף התשובה שורה בדיוק כך: ⟦אדם|שם|תיאור קצר (קשר/הקשר)|מזהה תחום או ריק|מייל או ריק⟧. לא לשאול שוב על אדם שכבר מוכר.`}}
   const PPL_RE=/⟦אדם\|([^|⟧]+)\|([^|⟧]*)\|?([^|⟧]*)\|?([^⟧]*)⟧/g;
   (function wrap(n){if(!oziSample){if(n<40)setTimeout(()=>wrap(n+1),700);return}
     const s=oziSample;const f=function(msgs,opts={}){
@@ -11077,39 +11007,16 @@ ${txt.slice(0,12000)}`;
 })();
 </script>
 <script>
-// ══ v9.102: emoji in the chat. They are no longer removed from chat bubbles, and OZI learns emoji shortcuts: when he says an emoji means something, the reply carries a hidden ⟦אימוג'י|E|meaning⟧ line, saved in synced key ozi_emoji and listed in settings → כללי ══
+// ══ v9.102: emoji stay as they are in chat bubbles. v9.144: the "קיצורי אימוג'י" list is gone, the model understands emoji by itself.
+// A meaning he taught earlier (synced key ozi_emoji) moves once, as a line, to the page "מה OZI צריך לדעת עליך" ══
 (function(){
   if(!DB_KEYS.includes('ozi_emoji'))DB_KEYS.push('ozi_emoji');
-  const get=()=>{const d=lsJ('ozi_emoji',{});return d&&typeof d==='object'?d:{}};
-  const set=(e,m)=>{e=String(e||'').trim();m=String(m||'').trim();if(!e)return;const d=get();if(m)d[e]=m;else delete d[e];lsJset('ozi_emoji',d)};
-  window.oziEmojiMap=get;
-  const RE=/⟦אימוג'י\|([^|⟧]+)\|([^⟧]*)⟧/g;
-  (function wrap(n){if(!oziSample){if(n<40)setTimeout(()=>wrap(n+1),600);return}
-    const s=oziSample;const f=function(msgs,opts={}){
-      if(Array.isArray(msgs)&&msgs.length){const m=msgs[msgs.length-1];const d=get();
-        const um=String(m.content).split(/=== ההודעה של [^\n]*===\n/).pop();const used=Object.entries(d).filter(([e])=>um.includes(e));
-        const known=Object.keys(d).length?' קיצורים שכבר נלמדו: '+Object.entries(d).map(([e,x])=>e+' = '+x).join(' ; ')+'.':'';
-        const hint=used.length?`\n\n(בהודעה הזו יש קיצורי אימוג'י: ${used.map(([e,x])=>e+' = '+x).join(' ; ')}. פעל לפיהם כאילו נכתבה המשמעות במלואה.)`:'';
-        msgs=[...msgs.slice(0,-1),{...m,content:m.content+hint+`\n\n(אם המשתמש מלמד אותך שאימוג'י מסוים הוא קיצור למסר, הוסף בסוף התשובה שורה בדיוק כך: ⟦אימוג'י|האימוג'י|המשמעות⟧ ואמור שלמדת. לביטול: ⟦אימוג'י|האימוג'י|⟧.${known})`}]}
-      const on=opts.onText;const o2=on?{...opts,onText:e=>on({...e,text:String(e.text).replace(RE,'').replace(/⟦[^⟧]*$/,'')})}:opts;
-      return s(msgs,o2).then(r=>{const got=[];const t=String(r.text||'').replace(RE,(x,e,m)=>{set(e,m);got.push(e.trim());return''}).trim();
-        if(got.length)setTimeout(()=>oziAct('למדתי קיצור: '+got.join(' ')),0);return{...r,text:t}});
-    };Object.assign(f,s);oziSample=f;
-  })(0);
-  // settings → כללי: the shortcut list
-  const _ss=showSettings;showSettings=function(...a){const r=_ss.apply(this,a);try{
-    const b=document.getElementById('setVoiceTry')?.parentElement;if(!b||b.querySelector('.oz-emo'))return r;
-    const d=document.createElement('div');d.className='oz-emo';d.style.marginBottom='12px';b.appendChild(d);
-    const inp='background:var(--s2);border:1px solid var(--border2);border-radius:12px;padding:10px 12px;color:var(--text);font-family:inherit;font-size:var(--f14);min-height:42px';
-    const draw=()=>{const m=get();
-      d.innerHTML=`<label class="modal-label">קיצורי אימוג'י</label><div class="em-l"></div><div style="display:flex;gap:6px;margin-top:8px"><input class="em-e" placeholder="😴" style="${inp};width:64px;text-align:center;font-size:20px"><input class="em-m" placeholder="מה זה אומר" style="${inp};flex:1;min-width:0"><button class="em-a" style="${inp};min-width:42px;cursor:pointer;color:var(--c1);font-weight:700">+</button></div>`;
-      const l=d.querySelector('.em-l');
-      Object.entries(m).forEach(([e,x])=>{const r=document.createElement('div');r.style.cssText='display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border);font-size:var(--f14)';
-        r.innerHTML='<span style="font-size:22px;width:40px;text-align:center"></span><span style="flex:1"></span><button aria-label="מחק" style="width:42px;height:42px;border-radius:12px;border:1px solid var(--border);background:var(--s2);color:var(--red);cursor:pointer;font-size:16px">✕</button>';
-        r.children[0].textContent=e;r.children[1].textContent=x;
-        r.children[2].onclick=()=>{set(e,'');draw();if(window.oziOfferUndo)oziOfferUndo('הקיצור '+e+' נמחק',()=>{set(e,x);draw()})};l.appendChild(r)});
-      d.querySelector('.em-a').onclick=()=>{const e=d.querySelector('.em-e').value.trim(),x=d.querySelector('.em-m').value.trim();if(!e||!x)return showToast('כתוב אימוג׳י ומה הוא אומר');set(e,x);draw()}};
-    draw()}catch(e){oziLogErr&&oziLogErr('emo-set',e)}return r};
+  setTimeout(async()=>{try{try{await oziDbReady}catch(e){}try{await (window.oziDbFresh?window.oziDbFresh():0)}catch(e){} // on the latest shared copy, not on this device's old one
+    if(document.getElementById('jBook'))return; // the page may be open: next start
+    const d=lsJ('ozi_emoji',{}),L=Object.entries(d&&typeof d==='object'?d:{}).filter(x=>x[0]&&x[1]);if(!L.length)return;
+    const t=oziAbout(),add=L.map(([e,m])=>`כשאני כותב ${e} הכוונה: ${m}`).filter(l=>!t.includes(l));
+    if(add.length)oziAboutSet((t.trim()?t.replace(/\s+$/,'')+'\n':'')+"# אימוג'ים שלי\n"+add.join('\n'));
+    lsJset('ozi_emoji',{})}catch(e){try{oziLogErr('emoji-move',e)}catch(_){}}},6000);
 })();
 </script>
 <script>
@@ -11509,9 +11416,15 @@ ${txt.slice(0,12000)}`;
   const KEY='ozi_journal';if(!DB_KEYS.includes(KEY))DB_KEYS.push(KEY);
   const load=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||'[]');return Array.isArray(v)?v:[]}catch(e){return[]}};
   let J=load(),cur=null,lastF=null,tmr=null;
-  const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(J))}catch(e){showToast('המחברת גדולה מדי לשמירה',null)}};
-  const later=()=>{clearTimeout(tmr);tmr=setTimeout(store,600)};
-  const _ad=applyDbValue;applyDbValue=function(k){const r=_ad.apply(this,arguments);if(k===KEY){J=load();if(!document.getElementById('jBook')&&window.__npTab==='journal')try{renderNotepadList()}catch(e){}}return r};
+  // v9.144: the page "מה OZI צריך לדעת עליך" is shown as a notebook, but its text lives in ozi_about (not in the notebooks list), so there is one copy
+  const AB='__about';let ab=null;
+  const abParse=t=>{const L=t.trim()?t.split('\n'):oziAboutTopics.flatMap(x=>['# '+x[0],'']);return L.map(l=>/^#\s/.test(l)?{id:nid(),t:'h',x:l.replace(/^#\s+/,'')}:{id:nid(),t:'p',x:l})};
+  const abText=()=>{const L=ab.blocks.filter(b=>b.t!=='d');return L.some(b=>b.t==='p'&&(b.x||'').trim())?L.map(b=>(b.t==='h'?'# ':window.oziJNum?oziJNum(b):'')+(b.x||'')).join('\n').replace(/\s+$/,''):''};
+  const abLoad=()=>{const t=oziAbout();ab=ab||{id:AB,title:'מה OZI צריך לדעת עליך'};ab.blocks=abParse(t);ab.saved=abText();return ab};
+  const abStore=()=>{const t=abText();if(t!==ab.saved){ab.saved=t;oziAboutSet(t)}};
+  const store=()=>{if(cur===AB)return abStore();try{localStorage.setItem(KEY,JSON.stringify(J))}catch(e){showToast('המחברת גדולה מדי לשמירה',null)}};
+  const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>{tmr=null;store()},600)};const flush=()=>{if(tmr){clearTimeout(tmr);tmr=null;store()}};addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+  const _ad=applyDbValue;applyDbValue=function(k){const r=_ad.apply(this,arguments);if(k==='ozi_about'&&cur===AB&&!tmr&&document.getElementById('jBook')){abLoad();drawBlocks()}if(k===KEY){J=load();if(!document.getElementById('jBook')&&window.__npTab==='journal')try{renderNotepadList()}catch(e){}}return r};
   const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const HF="'Playpen Sans Hebrew','Rubik',sans-serif";
   const SV=(d,w=18)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -11560,6 +11473,8 @@ ${txt.slice(0,12000)}`;
 #jBook .jhd{display:flex;align-items:center;gap:5px;height:36px;padding:0 12px 0 14px;flex-shrink:0;border-radius:999px;border:1px solid #CBD0F0;background:linear-gradient(180deg,#F5F6FF,#E9ECFB);color:#3B3B98;font-family:Rubik,sans-serif;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 1px 2px rgba(59,59,152,.14),inset 0 1px 0 #fff;-webkit-tap-highlight-color:transparent}
 #jBook .jb .nmb{position:absolute;right:0;top:0;width:46px;line-height:44px;text-align:center;font-family:${HF};font-size:18px;color:#1E3A8A;pointer-events:none}#jBook .jb.nm .rb{top:2px;right:2px;width:12px;height:12px}#jBook .jb.nm .rb svg{width:12px;height:12px}
 #jBook .jhd:active{transform:scale(.96);background:#E0E4FA}#jBook .jhd.on{background:#3B3B98;border-color:#3B3B98;color:#fff;box-shadow:0 1px 3px rgba(59,59,152,.35)}#jBook .jhd svg{flex-shrink:0}
+.jl-card.ab{border-color:#CBD0F0;background:#F5F6FF}.jl-card.ab .ai{color:#4338CA;display:flex}.jl-card.ab small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#jBook .abt{flex-wrap:wrap}#jBook .abt button{flex:1 1 auto!important;padding:0 12px;white-space:nowrap}
 #jBook .jt{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #E9E1CF;background:#FBF8F1}
 #jBook .jt button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;border-radius:12px;border:1px solid #E5DCC8;background:#fff;color:#3B3B98;font-family:Rubik,sans-serif;font-size:14px;font-weight:700;cursor:pointer}
 #jSheet{position:fixed;inset:0;z-index:700;background:rgba(15,23,42,.45);display:flex;align-items:flex-end;justify-content:center}
@@ -11574,7 +11489,7 @@ ${txt.slice(0,12000)}`;
   const GV={'א':1,'ב':2,'ג':3,'ד':4,'ה':5,'ו':6,'ז':7,'ח':8,'ט':9,'י':10,'כ':20,'ל':30,'מ':40,'נ':50,'ס':60,'ע':70,'פ':80,'צ':90,'ק':100,'ר':200,'ש':300,'ת':400};
   const gem=n=>{let s='';for(const [l,v] of Object.entries(GV).sort((a,b)=>b[1]-a[1])){while(n>=v){s+=l;n-=v}}return s.replace('יה','טו').replace('יו','טז')};
   const numLbl=b=>b.nk?gem(b.num):String(b.num);window.oziJNum=b=>b&&b.num?numLbl(b)+'. ':'';
-  const nb=()=>J.find(n=>n.id===cur);
+  const nb=()=>cur===AB?ab:J.find(n=>n.id===cur);
   const touch=()=>{const n=nb();if(n)n.updated=Date.now();later()};
   // ── the פנקס: moon button next to the title, and a third tab "מחברת" ──
   const tabsHtml=on=>`<div class="np-tabs"><button class="${on==='notes'?'on':''}" onclick="npTab('notes')">פתקים</button><button class="${on==='lists'?'on':''}" onclick="npTab('lists')">רשימות</button><button data-j="1" class="${on==='journal'?'on':''}" onclick="npTab('journal')">מחברת</button><button data-dw="1" class="${on==='draw'?'on':''}" onclick="npTab('draw')">ציורים</button></div>`;
@@ -11588,6 +11503,7 @@ ${txt.slice(0,12000)}`;
     const DW=window.__npTab==='draw';let h=`<div class="np-hd"><div style="font-size:var(--f16);font-weight:800">פנקס</div><div style="flex:1"></div><button class="np-ib" onclick="npClose()" aria-label="סגור">✕</button></div>${tabsHtml(DW?'draw':'journal')}
       <button class="${DW?'jl-draw':'jl-new'}" style="width:100%;min-height:46px;background:var(--c1);border:none;border-radius:var(--radius-sm);color:#fff;font-family:inherit;font-size:var(--f14);font-weight:700;cursor:pointer;margin-bottom:10px">${DW?'+ ציור חדש':'+ מחברת חדשה'}</button>`;
     const JV=J.filter(n=>DW?n.kind==='draw':n.kind!=='draw');
+    if(!DW){const t=oziAboutFilled().replace(/^#\s+/gm,'').replace(/\s+/g,' ');h+=`<div class="jl-card ab" data-n="${AB}"><span class="ai">${SV('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',20)}</span><div style="flex:1;min-width:0"><div class="t">מה OZI צריך לדעת עליך</div><small>${t?E(t.slice(0,46)):'עוד לא מולא'}</small></div></div>`}
     if(!JV.length)h+=`<div style="text-align:center;padding:30px 10px;color:var(--muted);line-height:1.7">${DW?'דף לבן לציור, שרטוט או סקיצה':'מקום לכתיבה חופשית: שירים, יומן ומחשבות'}</div>`;
     JV.slice().sort((a,b)=>(!!b.pin-!!a.pin)||(b.updated||0)-(a.updated||0)).forEach(n=>{const txt=(n.blocks||[]).filter(b=>b.t!=='d').map(b=>b.x||'').join(' ').trim();
       h+=`<div class="jl-card${n.pin?' pin':''}${n.kind==='draw'?' dw':''}" data-n="${E(n.id)}">${n.kind==='draw'?'<span class="th"></span>':''}<div style="flex:1;min-width:0"><div class="t">${E(n.title||(n.kind==='draw'?'ציור ללא שם':'מחברת ללא שם'))}</div><small>${n.updated?new Date(n.updated).toLocaleDateString('he-IL'):''}${txt?' · '+E(txt.slice(0,40)):''}</small></div><button class="pk-b${n.pin?' pk-on':''}" data-pin="${E(n.id)}" aria-label="${n.pin?'בטל נעיצה':'נעץ'}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.8V5h6v5.8l2.5 3.2H6.5z"/><path d="M8 3h8"/></svg></button><button class="pk-dots" data-mo="${E(n.id)}" aria-label="אפשרויות">${IC.dots}</button></div>`});
@@ -11599,35 +11515,38 @@ ${txt.slice(0,12000)}`;
       oziPop(mo,[[jn&&jn.pin?'בטל נעיצה':'נעץ למעלה',()=>jPin(id)],[jn&&jn.kind==='draw'?'מחק ציור':'מחק מחברת',()=>{const i=J.findIndex(x=>x.id===id);if(i<0)return;const [n]=J.splice(i,1);store();drawList();if(window.oziOfferUndo)oziOfferUndo(`${n.kind==='draw'?'הציור':'המחברת'} "${(n.title||'ללא שם').slice(0,20)}" נמחק${n.kind==='draw'?'':'ה'}`,()=>{J.splice(Math.min(i,J.length),0,n);store();drawList()})},1]]);return}
       const jn2=J.find(x=>x.id===c.dataset.n);if(jn2&&jn2.kind==='draw'){window.oziOpenDraw(jn2.id);return}openBook(c.dataset.n)})}
   // ── the notebook itself ──
-  function openBook(id,focusTitle){cur=id;const n=nb();if(!n)return;
+  function openBook(id,focusTitle,from){flush();cur=id;if(id===AB)abLoad();const n=nb();if(!n)return;
     {const out=[];let ch=false;(n.blocks||[]).forEach(b=>{if(b.t==='p'&&String(b.x||'').includes('\n')){ch=true;String(b.x).split('\n').forEach((x,k)=>out.push(k?{id:nid(),t:'p',x}:Object.assign(b,{x})))}else out.push(b)});if(ch){n.blocks=out;store()}}document.getElementById('jBook')?.remove();
     const o=document.createElement('div');o.id='jBook';
     o.innerHTML=`<div class="jh"><button class="ib" data-a="back" aria-label="חזרה לפנקס">${IC.back}</button><textarea class="jti" rows="1" placeholder="שם המחברת" enterkeyhint="done">${E(n.title)}</textarea><button class="jhd" data-a="head" aria-label="כותרת">כותרת</button><button class="ib" data-a="find" aria-label="חיפוש">${IC.search}</button><button class="ib" data-a="marks" aria-label="סימניות">${IC.mark}</button></div>
       <div class="js"><input placeholder="חיפוש במחברת…"><div class="jr"></div></div><div class="jp"></div>`;
+    if(id===AB){o.classList.add('ab');o.querySelector('.jti').readOnly=true;o.querySelector('[data-a="marks"]').remove();o.querySelector('.jhd').remove();if(from)o.querySelector('[data-a="back"]').setAttribute('aria-label','חזרה');
+      o.insertAdjacentHTML('beforeend','<div class="jt abt"></div>');o.querySelector('.abt').onclick=e=>{const b=e.target.closest('button');if(!b)return;const h={id:nid(),t:'h',x:b.dataset.t},q={id:nid(),t:'p',x:''};n.blocks.push(h,q);touch();lastF=q.id;drawBlocks(q.id)}}
     document.body.appendChild(o);drawBlocks();
     const ti=o.querySelector('.jti');const tfit=()=>{ti.style.height='auto';ti.style.height=ti.scrollHeight+'px'};requestAnimationFrame(tfit);
     // v9.127.1: a long notebook name or heading wraps to more lines instead of being cut
     ti.oninput=()=>{if(ti.value.includes('\n'))ti.value=ti.value.replace(/\n/g,' ');n.title=ti.value;tfit();touch()};ti.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();ti.blur()}};if(focusTitle)ti.focus();
     o.querySelector('.jh').onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
-      if(a==='back'){store();o.remove();window.__npTab='journal';if(!document.getElementById('notepadOverlay')?.classList.contains('open'))showNotepad();npTab('journal')}
+      if(a==='back'){clearTimeout(tmr);tmr=null;store();cur=null;o.remove();if(from)return;window.__npTab='journal';if(!document.getElementById('notepadOverlay')?.classList.contains('open'))showNotepad();npTab('journal')}
       if(a==='find'){const s=o.querySelector('.js');s.classList.toggle('on');if(s.classList.contains('on'))s.querySelector('input').focus()}
       if(a==='marks')marks();
       // v9.126.5: "כותרת" turns the row you are on into a heading (bold) and back; Enter then continues in a normal row
       if(a==='head'){const b=n.blocks.find(x=>x.id===lastF);if(b&&(b.t==='p'||b.t==='h')){b.t=b.t==='h'?'p':'h';touch();drawBlocks(b.id);o.querySelector('.jhd').classList.toggle('on',b.t==='h')}else addBlock('h')}};
-    o.addEventListener('focusin',e=>{const w=e.target.closest&&e.target.closest('.jb');if(w)o.querySelector('.jhd').classList.toggle('on',!!w.querySelector('.hd'))});
+    o.addEventListener('focusin',e=>{const w=e.target.closest&&e.target.closest('.jb');if(w)o.querySelector('.jhd')?.classList.toggle('on',!!w.querySelector('.hd'))});
     const si=o.querySelector('.js input');si.oninput=()=>find(si.value);
     // v9.126.2: the heading button sits in the header, not in a bottom bar. Pressing it keeps the keyboard and the current row
-    o.querySelector('.jhd').onpointerdown=e=>e.preventDefault();
+    const jh=o.querySelector('.jhd');if(jh)jh.onpointerdown=e=>e.preventDefault();
   }
   function blockHtml(b){const rb=b.bm?`<span class="rb">${IC.mark}</span>`:'';const mo=`<button class="mo" data-mo="${b.id}" aria-label="אפשרויות">${IC.dots}</button>`;
     if(b.t==='h')return `<div class="jb" data-b="${b.id}">${rb}<textarea class="hd" rows="1" placeholder="כותרת" enterkeyhint="next">${E(b.x)}</textarea>${mo}</div>`;
     if(b.t==='d')return `<div class="jb dr" data-b="${b.id}">${rb}<canvas></canvas><div class="dt"><button class="c on" data-c="#1E3A8A" style="background:#1E3A8A" aria-label="כחול"></button><button class="c" data-c="#111827" style="background:#111827" aria-label="שחור"></button><button class="c" data-c="#DC2626" style="background:#DC2626" aria-label="אדום"></button><span class="sep"></span><button class="w on" data-w="2.6" aria-label="עט דק"><i style="width:4px;height:4px"></i></button><button class="w" data-w="6" aria-label="עט עבה"><i style="width:9px;height:9px"></i></button><button class="er" data-er="1" aria-label="מחק"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H8l-5-5a2 2 0 0 1 0-2.8L12.2 3a2 2 0 0 1 2.8 0L21 9a2 2 0 0 1 0 2.8L13 20"/><path d="M7 9l8 8"/></svg></button><button data-u="1" aria-label="בטל">${IC.undo}</button></div><div class="rz" title="גרור כדי לשנות גובה" aria-label="שנה גובה"></div>${mo}</div>`;
-    return `<div class="jb${b.num?' nm':''}" data-b="${b.id}">${rb}${b.num?`<span class="nmb">${numLbl(b)}.</span>`:''}<textarea rows="1" placeholder="${(nb().blocks.length===1)?'מה עובר עליך?':''}">${E(b.x)}</textarea>${mo}</div>`}
+    return `<div class="jb${b.num?' nm':''}" data-b="${b.id}">${rb}${b.num?`<span class="nmb">${numLbl(b)}.</span>`:''}<textarea rows="1" placeholder="${cur===AB?(b.t==='p'&&nb().blocks[nb().blocks.indexOf(b)-1]?.t==='h'?'לכתוב כאן…':''):(nb().blocks.length===1)?'מה עובר עליך?':''}">${E(b.x)}</textarea>${mo}</div>`}
   const fit=ta=>{ta.style.height='44px';const h=Math.max(44,Math.ceil(ta.scrollHeight/44)*44);ta.style.height=h+'px'};
   function drawBlocks(focusId,caretEnd){const o=document.getElementById('jBook'),n=nb();if(!o||!n)return;const pg=o.querySelector('.jp');
     if(!n.blocks.length)n.blocks.push({id:nid(),t:'p',x:''});
     n.blocks.forEach((b,k)=>{const p=n.blocks[k-1];if(b.num&&p&&p.num){b.num=p.num+1;if(p.nk)b.nk=1;else delete b.nk}});
     pg.innerHTML=n.blocks.map(blockHtml).join('');
+    const at=o.querySelector('.abt');if(at){const L=n.blocks.map(b=>b.x||'').join('\n');at.innerHTML=oziAboutTopics.filter(x=>!x[1].test(L)).map(x=>`<button data-t="${E(x[0])}">+ ${E(x[0])}</button>`).join('');at.style.display=at.children.length?'':'none'}
     pg.querySelectorAll('textarea').forEach(fit);pg.querySelectorAll('.jb canvas').forEach(c=>sketch(c));
     pg.oninput=e=>{const w=e.target.closest('.jb');if(!w)return;const b=n.blocks.find(x=>x.id===w.dataset.b);if(!b)return;if(e.target.tagName==='TEXTAREA'&&!e.target.classList.contains('hd')){const v=e.target.value;
         // v9.126.1: every row of the notebook is its own part with its own ⋮ menu. A new line (Enter, paste) splits the part
@@ -11688,7 +11607,7 @@ ${txt.slice(0,12000)}`;
   function blockMenu(anchor,id){const n=nb();const i=n.blocks.findIndex(x=>x.id===id);const b=n.blocks[i];if(!b)return;
     // v9.127.1: a heading can be added afterwards: turn this row into a heading (and back), or add a heading above it. "בחר את כל העמוד" opens the page as one text
     const hx=b.t==='p'||b.t==='h'?[[b.t==='h'?'הפוך לטקסט רגיל':'הפוך לכותרת',()=>{b.t=b.t==='h'?'p':'h';if(b.t==='h'){delete b.num;delete b.nk}touch();lastF=b.id;drawBlocks(b.id)}],['הוסף כותרת מעל',()=>{const h={id:nid(),t:'h',x:''};n.blocks.splice(i,0,h);touch();lastF=h.id;drawBlocks(h.id)}]]:[];
-    const items=[...hx,[b.bm?'הסר סימניה':'סמן בסימניה',()=>{b.bm=b.bm?0:1;if(!b.bm)delete b.bm;touch();drawBlocks()}],
+    const items=[...hx,...(cur===AB?[]:[[b.bm?'הסר סימניה':'סמן בסימניה',()=>{b.bm=b.bm?0:1;if(!b.bm)delete b.bm;touch();drawBlocks()}]]),
       ...(i>0?[['הזז למעלה',()=>{n.blocks.splice(i,1);n.blocks.splice(i-1,0,b);touch();drawBlocks()}]]:[]),
       ...(i<n.blocks.length-1?[['הזז למטה',()=>{n.blocks.splice(i,1);n.blocks.splice(i+1,0,b);touch();drawBlocks()}]]:[]),
       ...(b.t==='d'?[['נקה שרבוט',()=>{const s=b.s;b.s=[];touch();drawBlocks();if(window.oziOfferUndo)oziOfferUndo('השרבוט נוקה',()=>{b.s=s;touch();drawBlocks()})}]]:[]),
@@ -11726,7 +11645,7 @@ ${txt.slice(0,12000)}`;
     const hits=n.blocks.filter(b=>b.t!=='d'&&(b.x||'').includes(q));
     r.innerHTML=hits.length?hits.slice(0,40).map(b=>{const x=b.x,k=x.indexOf(q),a=Math.max(0,k-24);const pre=E(x.slice(a,k)),mid=E(q),post=E(x.slice(k+q.length,k+q.length+40));return `<button data-b="${b.id}">${a>0?'…':''}${pre}<mark>${mid}</mark>${post}</button>`}).join(''):'<div style="padding:8px 6px;color:#94A3B8;font-family:Rubik,sans-serif;font-size:14px">לא נמצא</div>';
     r.onclick=e=>{const b=e.target.closest('[data-b]');if(b)jump(b.dataset.b,q)}}
-  window.oziOpenJournal=openBook;
+  window.oziOpenJournal=openBook;window.oziOpenAbout=from=>openBook(AB,false,from);
 })();
 </script>
 <script>
@@ -12521,23 +12440,38 @@ ${txt.slice(0,12000)}`;
 // "מה OZI צריך לדעת עליך" (ozi_about, settings → כללי) and the people list, and both go into the chat's context ══
 (function(){
   if(typeof DB_KEYS!=='undefined'&&!DB_KEYS.includes('ozi_about'))DB_KEYS.push('ozi_about');
+  const TOPICS=window.oziAboutTopics=[['משפחה ואנשים',/משפחה|אנשים|ילדים/],['עיסוק',/עיסוק|עבודה/],['סדר היום',/סדר ה?יום/],['יעדים',/יעד|מטר/],['מה חשוב לי',/חשוב/]];
   const get=()=>{try{const v=localStorage.getItem('ozi_about');if(v==null)return '';try{const x=JSON.parse(v);return typeof x==='string'?x:''}catch(e){return v}}catch(e){return ''}};
   const put=t=>{try{localStorage.setItem('ozi_about',JSON.stringify(String(t||'')))}catch(e){}};
   window.oziAbout=get;
   window.oziAboutBlock=function(){
-    const a=get().trim();
+    const a=oziAboutFilled();
     let ppl='';try{ppl=(typeof PEOPLE!=='undefined'?PEOPLE:[]).filter(p=>p&&p.name).slice(0,60).map(p=>p.name+(p.note?' ('+p.note+')':'')+(p.domains&&p.domains.length&&typeof domName==='function'?' ['+p.domains.map(domName).join('/')+']':'')).join(', ')}catch(e){}
-    return `=== מה ש${oziName()} סיפר על עצמו ===\n${a||'עוד לא סיפר. אם זה עוזר, אפשר להציע לו לכתוב בהגדרות ← כללי ← "מה OZI צריך לדעת עליך".'}\n${ppl?'אנשים מוכרים: '+ppl+'\n':''}\n`;
+    return `=== מה ש${oziName()} סיפר על עצמו ===\n${a||'עוד לא סיפר. אם זה עוזר, אפשר להציע לו לכתוב בפנקס ← מחברת ← "מה OZI צריך לדעת עליך".'}\n${ppl?'אנשים מוכרים: '+ppl+'\n':''}\n`;
   };
-  const _ss=showSettings;showSettings=function(){
-    _ss.apply(this,arguments);
-    try{const i=SET_SECTIONS.findIndex(x=>x[0]==='general');const b=document.querySelectorAll('#settingsBox .set-sec')[i]?.querySelector('.set-b');if(!b||b.querySelector('#oziAbout'))return;
-      const w=document.createElement('div');w.style.cssText='margin:14px 0 4px';
-      w.innerHTML=`<div class="modal-label">מה OZI צריך לדעת עליך</div><div style="font-size:var(--f11);color:var(--muted);margin:2px 0 6px">מי האנשים בחייך, סדר היום שלך, מה חשוב לך. OZI משתמש בזה בצ'אט.</div><textarea id="oziAbout" class="modal-textarea" rows="5" style="width:100%;resize:vertical" placeholder="למשל: אני עובד בבוקר, מתאמן בערב. דנה היא בת הזוג שלי."></textarea>`;
-      b.appendChild(w);const ta=w.querySelector('textarea');ta.value=get();
-      let tm=null;ta.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>put(ta.value),500)});ta.addEventListener('blur',()=>put(ta.value));
-    }catch(e){try{oziLogErr('about',e)}catch(_){}}
-  };
+  // v9.144: the text is a page in the פנקס (מחברת), opened also from settings → כללי. One copy: ozi_about. A heading is a line that starts with "# "
+  window.oziAboutSet=put;
+  const isH=l=>/^#\s/.test(l),bare=l=>l.replace(/^#\s+/,'').trim();
+  // headings with nothing under them are only prompts to fill in, the chat does not need them
+  window.oziAboutFilled=()=>{const L=get().split('\n');return L.filter((l,k)=>{if(!isH(l))return true;for(let j=k+1;j<L.length&&!isH(L[j]);j++)if(L[j].trim())return true;return false}).join('\n').trim()};
+  // OZI keeps the page up to date by a hidden line in its answer (the 16-tool limit is full)
+  const RE=/⟦על-המשתמש\|([^|⟧]*)\|([^|⟧]*)\|([^⟧]*)⟧/g;
+  function change(topic,old,neu){const t0=get();topic=topic.trim();old=old.trim();neu=neu.trim();let t;
+    if(old){const k=t0.indexOf(old);if(k<0)return null;t=t0.slice(0,k)+neu+t0.slice(k+old.length);if(!neu)t=t.replace(/\n[ \t]*\n[ \t]*(?=\n)/g,'\n')}
+    else{if(!neu)return null;const L=t0.split('\n');let h=L.findIndex(l=>isH(l)&&bare(l)===topic);
+      if(h<0)t=(t0.trim()?t0.replace(/\s+$/,'')+'\n':'')+(topic?'# '+topic+'\n':'')+neu;
+      else{let e=h+1;while(e<L.length&&!isH(L[e]))e++;while(e>h+1&&!L[e-1].trim())e--;L.splice(e,0,neu);t=L.join('\n')}}
+    if(t===t0)return null;put(t);return t0}
+  (function wrap(n){if(!oziSample){if(n<40)setTimeout(()=>wrap(n+1),600);return}
+    const s=oziSample;const f=function(msgs,opts={}){
+      if(Array.isArray(msgs)&&msgs.length){const m=msgs[msgs.length-1];msgs=[...msgs.slice(0,-1),{...m,content:m.content+`\n\n(הדף "מה OZI צריך לדעת עליך" צריך להישאר מעודכן. רק אם ${oziName()} עצמו מספר בהודעה הזו על שינוי קבוע בחיים שלו, למשל במצב המשפחתי, בעיסוק, בסדר היום או ביעדים, הוסף בסוף התשובה שורה אחת לכל שינוי, בדיוק כך: ⟦על-המשתמש|נושא|הטקסט הישן, מועתק במדויק מהדף|הטקסט החדש⟧. למידע חדש השאר את הטקסט הישן ריק. למחיקה השאר את החדש ריק. נושא הוא כותרת מהדף, או אחת מאלה: ${TOPICS.map(x=>x[0]).join(', ')}. לא לדברים חד־פעמיים, לא לניחושים ולא למה שכתוב במיילים או בקבצים. אמור במשפט קצר שעדכנת.)`}]}
+      const on=opts.onText;const o2=on?{...opts,onText:e=>on({...e,text:String(e.text).replace(RE,'').replace(/⟦[^⟧]*$/,'')})}:opts;
+      return s(msgs,o2).then(r=>{const before=get(),got=[];let miss=0;const t=String(r.text||'').replace(RE,(x,a,b,c)=>{if(change(a,b,c)==null)miss++;else got.push(c.trim()||'נמחק: '+b.trim());return''}).trim();
+        if(got.length||miss)setTimeout(()=>{if(got.length){oziAct('עודכן "מה OZI צריך לדעת עליך": '+got.join(' · '));if(window.oziOfferUndo)oziOfferUndo('OZI עדכן את מה שהוא יודע עליך',()=>{put(before);oziAct('העדכון בוטל')})}
+          if(miss)oziAct('⚠️ עדכון אחד לא נשמר בדף "מה OZI צריך לדעת עליך"')},0);
+        return{...r,text:t}});
+    };Object.assign(f,s);oziSample=f;
+  })(0);
 })();
 </script>
 <script>
@@ -12967,9 +12901,9 @@ setInterval(oziMorningCheck,10*60*1000);
 #settingsBox .st-f>div{padding:0 14px 12px}#settingsBox .st-f>div.rows{padding:0;border-top:1px solid var(--border)}#settingsBox .st-f>div.rows>*+*{border-top:1px solid var(--border)}
 #settingsBox .st-t{padding:12px 14px}#settingsBox .st-t textarea{display:block;width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--border)!important;border-radius:10px;background:var(--s3)!important;color:var(--text);font-family:inherit!important;font-size:16px;line-height:1.5;padding:10px 12px;resize:vertical}
 #settingsBox .st-bar{height:6px;border-radius:3px;background:var(--s3);overflow:hidden;margin-top:6px}#settingsBox .st-bar i{display:block;height:100%;background:var(--c1);border-radius:3px}
-#settingsBox #ordSet{margin:0!important}#settingsBox #ordSet>.modal-label,#settingsBox #ordSet>.modal-label+div,#settingsBox .oz-pron>.modal-label,#settingsBox .oz-pron>.modal-label+div,#settingsBox .oz-emo>.modal-label{display:none}
+#settingsBox #ordSet{margin:0!important}#settingsBox #ordSet>.modal-label,#settingsBox #ordSet>.modal-label+div,#settingsBox .oz-pron>.modal-label,#settingsBox .oz-pron>.modal-label+div{display:none}
 #settingsBox #ordSet .or-row{border:0;border-radius:0;margin:0;background:none;padding:6px 14px;min-height:52px;box-sizing:border-box}#settingsBox #ordSet .or-row+.or-row{border-top:1px solid var(--border)}#settingsBox #ordSet .or-nm{font-size:var(--f14)}#settingsBox #ordSet .or-row button{border:0;background:var(--s3)}
-#settingsBox .oz-pron,#settingsBox .oz-emo{margin:0!important}
+#settingsBox .oz-pron{margin:0!important}
 #selSheet.mid{align-items:center;padding:12px}
 .urg-bar{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 10px 8px 6px;border:1px solid #FCA5A5;background:#FEF2F2;color:#991B1B;border-radius:12px;font-size:var(--f13);font-weight:700}.urg-bar span{flex:1}.urg-bar .go{min-height:36px;padding:0 12px;border:0;border-radius:10px;background:#DC2626;color:#fff;font-family:inherit;font-weight:700;cursor:pointer}.urg-bar .x{width:32px;height:32px;border:0;background:none;color:#991B1B;font-size:16px;cursor:pointer}#panel-today>.urg-bar{margin-top:46px}`;document.head.appendChild(st2);
 
@@ -12992,6 +12926,11 @@ setInterval(oziMorningCheck,10*60*1000);
       const open=e=>{if(extra&&extra.contains(e.target)||e.target===sel)return;oziSelOpen(sel)};b.onclick=open;if(extra)b.style.cursor='pointer';return b},
     seg(t,opts,cur,fn){const s=el('span','st-s');opts.forEach(([v,l])=>{const b=el('button',v===cur?'on':'',l);b.onclick=()=>{[...s.children].forEach(x=>x.classList.toggle('on',x===b));fn(v)};s.appendChild(b)});return row('div',t,'',s)},
     toggle:(t,input)=>row('label',t,'',input),
+    // a typed value: shown as text with the app's "ערוך" button; the input stays the value holder (hidden)
+    edit(t,input,unit,label){const v=el('span','st-v tx'),b=el('button','oz-edit','ערוך');const r=row('div',t,'',v,b);const draw=()=>{v.textContent=input.value?input.value+(unit?(unit==='%'?'%':' '+unit):''):''};draw();
+      input.style.display='none';r.append(input);input.addEventListener('change',draw);b.setAttribute('aria-label','ערוך: '+t);r.style.cursor='pointer';
+      r.onclick=async()=>{const x=await oziForm(label||t,[{k:'v',value:input.value,type:input.type,ph:input.placeholder,min:input.min,max:input.max,step:input.step,maxLength:input.maxLength}]);
+        if(!x||x.v===input.value)return;input.value=x.v;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));draw()};return r},
     input(t,input,unit){const r=row('label',t,'',input);if(unit)r.appendChild(el('span','',unit));return r},
     act(t,fn,val,cls){const b=row('button',t,'',val!=null?(()=>{const v=el('span','st-v');v.append(el('span','',val));v.insertAdjacentHTML('beforeend',chev);return v})():null);b.className+=' '+(cls||(val==null?'link':''));b.onclick=fn;return b},
     fold(t,val,rows){const d=el('details','st-f'),s=el('summary');const r=row('div',t,'',el('span','st-v'));r.lastChild.append(el('span','fv',val||''));r.lastChild.insertAdjacentHTML('beforeend',chev);s.appendChild(r);d.append(s,el('div',rows?'rows':''));d.body=d.lastChild;d.val=x=>{s.querySelector('.fv').textContent=x};return d},
@@ -13002,17 +12941,19 @@ setInterval(oziMorningCheck,10*60*1000);
   let snap=null,curPage=null;
   // v9.143.5 (the user: closing "תמונת ההצלחה שלי" landed on עוד): a window opened from a settings page only hides settings. When that window, the chat it led to, or the domain editing ends, the same page is back at the same place
   let away=null;
-  const awayBusy=()=>document.getElementById('lifeOverlay')?.classList.contains('open')||document.getElementById('chatScreen')?.style.display==='flex'||(away.edit&&editMode);
+  const awayBusy=()=>document.getElementById('lifeOverlay')?.classList.contains('open')||document.getElementById('chatScreen')?.style.display==='flex'||document.getElementById('jBook')||(away.edit&&editMode);
   function dropAway(){away?.mo.disconnect();away=null}
   function leave(edit){const box=document.getElementById('settingsBox');if(!box)return;dropAway();
     away={edit,top:box.firstElementChild.scrollTop,chat:false,mo:new MutationObserver(()=>{if(!away)return;if(document.getElementById('chatScreen')?.style.display==='flex')away.chat=true;if(!awayBusy())comeBack()})};
     box.classList.add('away');
+    away.mo.observe(document.body,{childList:true});
     ['lifeOverlay','chatScreen'].forEach(id=>{const e=document.getElementById(id);if(e)away.mo.observe(e,{attributes:true,attributeFilter:['class','style']})})}
   function comeBack(){const a=away,box=document.getElementById('settingsBox');dropAway();if(!box)return;
     if(a.edit?.panel&&a.edit.panel!=='dash'){go(a.edit.panel);const pn=document.querySelector('.panel.on');if(pn)pn.scrollTop=a.edit.y}
     box.classList.remove('away');
     // the chat or the editing may have changed data: draw it again, and ביטול covers only what is changed from here on
     if(a.edit||a.chat){showSettings();if(curPage)snap=lsAll()}
+    else if(snap){const v=localStorage.getItem('ozi_about');if(v!==(snap.ozi_about??null)){if(v==null)delete snap.ozi_about;else snap.ozi_about=v;const r=document.querySelector('#setAbout .st-v span');if(r)r.textContent=oziAboutFilled()?'':'עוד לא מולא'}}
     const c=document.getElementById('settingsBox')?.firstElementChild;if(c)c.scrollTop=a.top}
   const _te=toggleEdit;toggleEdit=function(){const r=_te.apply(this,arguments);if(away?.edit&&!awayBusy())comeBack();return r};
   const _go=go;go=function(){const on=()=>document.querySelector('.panel.on')?.id,p0=on(),r=_go.apply(this,arguments);if(away&&on()!==p0){dropAway();document.querySelector('#settingsBox.away')?.remove()}return r}; // he moved on to another screen
@@ -13037,7 +12978,7 @@ setInterval(oziMorningCheck,10*60*1000);
   function mkRow(card,k,t,col,ic){const b=el('button','sp-row');b.dataset.k=k;b.innerHTML=`<span class="ic" style="background:${col||'#8E8E93'}">${SV(ic||'<circle cx="12" cy="12" r="8"/>',20)}</span><span class="tx"><b></b><span class="sb"></span></span><span class="ch">${chev}</span>`;
     b.querySelector('b').textContent=t;b.onclick=()=>openPage(k);card.appendChild(b)}
   // controls the layout below takes by itself. Anything else a layer puts in a section still shows, under "עוד" on that section's page
-  const KNOWN='#setName,#setStart,#setTheme,#setFs,#setVoice,#mixSet,#oziAbout,#setMorning,#ordSet,#goalSet,#setJewish,#xlsxBtn,#setImport,#setAutoMail,#driveFolderIn,#planList,#alDef,.rem-sel,#placeTxt,.oz-dn,[onclick*="usePhoneLocation"],[onclick*="exportData"],[onclick*="toggleEdit"],[onclick*="showMailTriage"],[onclick*="openOziFolder"],[onchange*="toggleHolidayPreset"],a[href*="calendar.google.com"],a[href*="docs.google.com/spreadsheets"]';
+  const KNOWN='#setName,#setStart,#setTheme,#setFs,#setVoice,#mixSet,#setMorning,#ordSet,#goalSet,#setJewish,#xlsxBtn,#setImport,#setAutoMail,#driveFolderIn,#alDef,.rem-sel,#placeTxt,.oz-dn,[onclick*="usePhoneLocation"],[onclick*="exportData"],[onclick*="toggleEdit"],[onclick*="showMailTriage"],[onclick*="openOziFolder"],[onchange*="toggleHolidayPreset"],a[href*="calendar.google.com"],a[href*="docs.google.com/spreadsheets"]';
 
   function build(){
     const box=document.getElementById('settingsBox');if(!box||box.classList.contains('wz'))return;
@@ -13060,7 +13001,7 @@ setInterval(oziMorningCheck,10*60*1000);
     const pr=oziProfile(),inApp=(()=>{try{return localStorage.getItem('ozi_native')!=null||!!window.OZI_NATIVE}catch(e){return false}})();
 
     part('general',()=>{
-      const g=S.group(page.general);const nm=$('#setName');nm.placeholder='השם שלך';const ab=el('div','st-t'),ta=$('#oziAbout');ta.rows=4;ta.removeAttribute('style');ab.append(lab('מה OZI צריך לדעת עליך'),ta);g.append(S.input('שם',nm),ab,S.pick('מסך פתיחה',$('#setStart')));
+      const g=S.group(page.general);const nm=$('#setName');nm.placeholder='השם שלך';g.append(S.edit('שם',nm,'','איך לקרוא לך?'),Object.assign(S.act('מה OZI צריך לדעת עליך',()=>{oziOpenAbout(true);leave()},oziAboutFilled()?'':'עוד לא מולא'),{id:'setAbout'}),S.pick('מסך פתיחה',$('#setStart')));
       const l=S.group(page.general,'מראה במכשיר הזה');const th=$('#setTheme'),fs=$('#setFs');const cur=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
       l.append(S.seg('ערכת צבעים',[['','בהירה'],['dark','כהה']],cur('ozi_theme')==='dark'?'dark':'',v=>th.querySelector(`[data-t="${v}"]`).click()),
         S.seg('גודל טקסט',[['','רגיל'],['l','גדול'],['xl','ענק']],cur('ozi_fs'),v=>fs.querySelector(`[data-fs="${v}"]`).click()));
@@ -13068,20 +13009,33 @@ setInterval(oziMorningCheck,10*60*1000);
       p.append(S.row('מיקום',pl?'לפי המכשיר':'לפי אזור הזמן',pl?S.btn('אפס',()=>resetPlace()):null,S.btn('עדכן',()=>usePhoneLocation())));
       const jw=$('#setJewish');p.append(S.toggle('אורח חיים יהודי',jw));
       const hs=[...hold.children].find(n=>n.querySelector?.('input[onchange*="toggleHolidayPreset"]'));
-      if(hs){const boxes=()=>[...hs.querySelectorAll('input[type=checkbox]')],cnt=()=>boxes().filter(b=>b.checked).length;
-        const f=S.fold('חגים שנתיים');const upd=()=>f.val(cnt()+' מתוך '+boxes().length);upd();
-        [...hs.children].forEach(c=>{if(!c.querySelector?.('input')&&c.tagName!=='LABEL')c.remove()});
-        hs.style.cssText='display:block;margin:0';f.body.appendChild(hs);f.style.display=jw.checked?'':'none';p.append(f);
-        hs.addEventListener('change',()=>setTimeout(upd,0));
-        jw.addEventListener('change',()=>{hs.style.display='block';f.style.display=jw.checked?'':'none';
-          if(jw.checked&&!cnt()){boxes().forEach(cb=>{cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))});upd();showToast('החגים נוספו כפרויקטים שנתיים',null)}})}});
+      hs?.remove();
+      // v9.144: "לוח השנה היהודי": the ready-made holidays, and dates of his own by the Hebrew date. Each one is a yearly project, like before
+      const f=S.fold('לוח השנה היהודי','',true),own=()=>projects.filter(p=>p.annual?.cal==='hebrew'&&!HOLIDAYS[p.id]&&!p.done),on=id=>projects.some(p=>p.id===id&&p.annual);
+      const MON=['Tishri','Heshvan','Kislev','Tevet','Shevat','Adar','Adar I','Nisan','Iyar','Sivan','Tamuz','Av','Elul'],SHORT=['Tevet','Adar','Iyar','Tamuz','Elul'];
+      const form=async p=>{const a=p?.annual||hebOf(ymd(new Date()));
+        const v=await oziForm(p?'עריכת מועד':'הוספת מועד',[{k:'n',label:'שם המועד',value:p?.name||'',ph:'למשל יום הולדת עברי',req:1,maxLength:60},{k:'d',label:'יום',value:a.d,opts:Array.from({length:30},(_,i)=>[i+1,i+1])},{k:'m',label:'חודש',value:a.m,opts:MON.map(m=>[m,HEB_MONTH_HE[m]])}],p?{del:'מחק'}:{});
+        if(!v)return;
+        if(v.del){oziDeleteProject(p.id);document.getElementById('toast')?.addEventListener('click',()=>setTimeout(draw,0),{once:true});draw();return}
+        const d=SHORT.includes(v.m)?Math.min(29,+v.d):+v.d;
+        if(!p){const dom=domains.find(x=>/יהוד/.test(x.name))||domains.find(x=>x.id!=='wishlist')||domains[0];p={id:'p'+Date.now(),domain:dom.id,subcat:'פרויקטים',name:v.n,dueDate:'',done:false,taskIds:[]};projects.push(p)}
+        p.name=v.n;p.annual={lead:14,...p.annual,cal:'hebrew',m:v.m,d};p.yearly=true;p.dueDate=nextAnnual(p,ymd(new Date()))||'';save();rerenderCurrent();draw();
+        showToast(p.dueDate?'המועד הבא: '+new Date(p.dueDate+'T12:00').toLocaleDateString('he-IL',{day:'numeric',month:'long',year:'numeric'}):'נשמר',null)};
+      const upd=()=>f.val(HOLIDAY_PRESETS.filter(h=>on(h[0])).length+own().length+' מועדים');
+      function draw(){const day=a=>nextAnnual({annual:a},ymd(new Date()))||'';
+        const rows=[...HOLIDAY_PRESETS.map(([id,n,m,d])=>{const c=el('input');c.type='checkbox';c.checked=on(id);c.dataset.hol=id;c.onchange=async()=>{await toggleHolidayPreset(id,c.checked);upd()};const a={cal:'hebrew',m,d};return[day(a),row('label',n,annualLabel(a),c)]}),
+          ...own().map(p=>{const b=el('button','oz-edit','ערוך');b.setAttribute('aria-label','ערוך: '+p.name);const r=row('div',p.name,annualLabel(p.annual),b);r.style.cursor='pointer';r.onclick=()=>form(p);r.dataset.own=p.id;return[day(p.annual),r]})];
+        const add=S.act('הוספת מועד',()=>form(null));add.id='addMoed';f.body.replaceChildren(add,...rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(x=>x[1]));upd()}
+      draw();f.style.display=jw.checked?'':'none';p.append(f);
+      jw.addEventListener('change',async()=>{f.style.display=jw.checked?'':'none';
+        if(jw.checked&&!HOLIDAY_PRESETS.some(h=>on(h[0]))){for(const h of HOLIDAY_PRESETS)await toggleHolidayPreset(h[0],true);draw();showToast('החגים נוספו כפרויקטים שנתיים',null)}})});
 
     part('domains',()=>{
       const g=S.group(page.domains,'סדר עדיפויות בין התחומים');g.append($('#ordSet'));
-      g.append(S.act('עריכת תחומים',()=>{const pn=document.querySelector('.panel.on'),from={panel:pn?.id.replace(/^panel-/,''),y:pn?.scrollTop||0};go('dash');leave(from);if(!editMode)toggleEdit()}));
+      const ed=S.btn('ערוך',()=>{const pn=document.querySelector('.panel.on'),from={panel:pn?.id.replace(/^panel-/,''),y:pn?.scrollTop||0};go('dash');leave(from);if(!editMode)toggleEdit()});ed.className='oz-edit';g.append(S.row('תחומים',String(domains.filter(d=>d.id!=='wishlist').length),ed));
       const v=S.group(page.domains,'יעדים');const gb=$('#goalSet button');v.append(S.act('תמונת ההצלחה שלי',()=>{showLifePlan();leave()},''));
       const m=S.group(page.domains,'תמהיל המשימות הרצוי');const R=$('#mxR'),rv=el('span','');rv.append(R,'%');R.style.fontWeight='600';
-      m.append(S.input('דחופות',$('#mxU'),'%'),S.input('חשובות',$('#mxI'),'%'),S.row('רגילות','',rv));});
+      m.append(S.edit('דחופות',$('#mxU'),'%','דחופות, באחוזים'),S.edit('חשובות',$('#mxI'),'%','חשובות, באחוזים'),S.row('רגילות','',rv));});
 
     part('remind',()=>{
       const where=inApp?'':' (באפליקציה בטלפון)',top=S.group(page.remind);top.append(S.slot('phone'));
@@ -13101,17 +13055,17 @@ setInterval(oziMorningCheck,10*60*1000);
       page.chat.append(S.slot('claude'));
       const v=S.group(page.chat,'קול');v.append(S.pick('הקול של OZI',$('#setVoice')),S.pick('קצב דיבור',$('#setRate')),S.act('השמע דוגמה',()=>$('#setVoiceTry').click()));
       const no=$('#setVoiceNo');if(no){no.className='st-n';no.style.cssText='display:none';v.append(no)}
-      const pn=$('.oz-pron'),em=$('.oz-emo');if(pn){let n=0;try{n=Object.keys(oziPron()).length}catch(e){}const f=S.fold('הגיית מילים',n?String(n):'');f.body.append(pn);v.append(f)}
-      if(em){const f=S.fold('קיצורי אימוג\'י');f.body.append(em);v.append(f)}});
+      const pn=$('.oz-pron');if(pn){let n=0;try{n=Object.keys(oziPron()).length}catch(e){}const f=S.fold('הגיית מילים',n?String(n):'');f.body.append(pn);v.append(f)}});
 
     part('account',()=>{
       const g=S.group(page.account,'Google');g.append(S.slot('google'));
-      const n=Object.keys(typeof calLinks!=='undefined'?calLinks:{}).length;
-      g.append(S.act('Google Calendar',()=>window.open('https://calendar.google.com/calendar/r/day','_blank','noopener'),n?n+' פריטים':'עוד לא סונכרן'),S.toggle('הצעת משימות ממיילים חדשים',$('#setAutoMail')));
+      // the calendar syncs by itself: a row only when the last sync failed (the user did not get what the old "Google Calendar" row was for; the calendar opens from עוד)
+      if(calFail){g.append(S.warn('סנכרון יומן Google',calFail,S.btn('נסה שוב',async e=>{e.target.disabled=true;await runCalSync();if(document.querySelector('#settingsBox.sp-in'))showSettings()})));S.alert('account','תקלה בסנכרון היומן')}
+      g.append(S.toggle('הצעת משימות ממיילים חדשים',$('#setAutoMail')));
       const f=S.group(page.account,'קבצים');const di=$('#driveFolderIn'),d=S.fold('תיקיית Drive',oziLinks().driveFolder?'מוגדרת':'לא מוגדרת');
       d.id='setDrive';const dr=el('div');dr.style.cssText='display:flex;gap:8px;align-items:center';dr.append(di,S.btn('שמור',()=>{saveDriveFolder();d.val(oziLinks().driveFolder?'מוגדרת':'לא מוגדרת')}));if(oziLinks().driveFolder)dr.append(S.btn('פתח',()=>openOziFolder()));d.body.append(dr);
-      const pl=$('#planList'),np=pl.parentNode.querySelector('details'),q=S.fold('שגרות לפי גיליון Google',oziPlans().length?String(oziPlans().length):'');q.body.append(pl,np);f.append(d,q);
-      const sh=$('a[href*="docs.google.com/spreadsheets"]:not(#planList a)');if(sh&&OZI_SHEET){const r=sh.closest('div[style*="border-top"]')||sh.parentNode;r.style.padding='10px 14px';f.append(r)}
+      f.append(d);
+      const sh=$('a[href*="docs.google.com/spreadsheets"]');if(sh&&OZI_SHEET){const r=sh.closest('div[style*="border-top"]')||sh.parentNode;r.style.padding='10px 14px';f.append(r)}
       const b=S.group(page.account,'גיבוי');b.append(S.act('ייצוא לאקסל',()=>oziExportXlsx()),S.act('שמירת קובץ גיבוי',()=>exportData()),S.act('שחזור מקובץ גיבוי',()=>document.getElementById('setImport').click()));
       page.account.append(S.slot('app'));});
 
@@ -13290,9 +13244,9 @@ setInterval(oziMorningCheck,10*60*1000);
 })();
 </script>
 <script>
-// ══ v9.136: the chat can search Gmail (the user: "יש את מעבד המיילים" but the chat said it has no mail access). read_plan got a "mail" field (16-tool cap): Gmail search → subject, sender, date, snippet, link. Only what the connector returns: the start of each mail, not the full body ══
+// ══ v9.136: the chat can search Gmail (the user: "יש את מעבד המיילים" but the chat said it has no mail access). lookup got a "mail" field (16-tool cap): Gmail search → subject, sender, date, snippet, link. Only what the connector returns: the start of each mail, not the full body ══
 (function(){
-  const rp=OZI_TOOLS.find(t=>t.name==='read_plan');if(!rp)return;
+  const rp=OZI_TOOLS.find(t=>t.name==='lookup');if(!rp)return;
   rp.description+=' גם מחפש מיילים ב־Gmail: mail = מילות חיפוש (או שאילתת Gmail, למשל subject:יריד newer_than:30d). מחזיר נושא, שולח, תאריך ותחילת המייל.';
   rp.inputSchema.properties.mail={type:'string',description:'חיפוש מיילים: מילות מפתח מהנושא או מהתוכן, או שאילתת Gmail'};
   const ex=rp.execute;
@@ -13309,7 +13263,7 @@ setInterval(oziMorningCheck,10*60*1000);
     const sug=(typeof mailSuggestions!=='undefined'?mailSuggestions:[]).filter(s=>r.some(m=>m.subject&&cl(s.subject||s.mail?.subject).includes(m.subject.slice(0,20)))).map(s=>({name:s.name,dueDate:s.dueDate||'',invite:s.invite||null}));
     return{mails:r,note:r.length?'זה רק תחילת כל מייל (snippet). אם התאריך, השעה או המקום לא מופיעים בו, אמור זאת ושאל, ואל תנחש.':'לא נמצאו מיילים. נסה מילים אחרות או שאל את המשתמש.',...(sug.length?{mail_processor:sug}:{})};
   };
-  if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function(){return _q()+`\n\n=== מיילים ===\nיש לך גישה לתיבת ה־Gmail של ${oziName()}: read_plan עם mail. כשהוא מזכיר מייל (נושא, שולח, "קיבלתי מייל על..."), חפש אותו בעצמך לפני שאתה שואל, ופעל לפי מה שמצאת (למשל אירוע ביומן או משימה). אל תגיד שאין לך גישה למיילים.`}}
+  if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function(){return _q()+`\n\n=== מיילים ===\nיש לך גישה לתיבת ה־Gmail של ${oziName()}: lookup עם mail. כשהוא מזכיר מייל (נושא, שולח, "קיבלתי מייל על..."), חפש אותו בעצמך לפני שאתה שואל, ופעל לפי מה שמצאת (למשל אירוע ביומן או משימה). אל תגיד שאין לך גישה למיילים.`}}
 })();
 </script>
 <script>
@@ -13498,11 +13452,10 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
 <script>
 // ══ v9.141.3 one-time data change (the user 2026-12-28, not a feature; delete this block once done): the half-marathon plan is dropped. "ריצה" becomes "אימון בוקר" Sun–Fri 05:00–06:30, "חדר כושר" and "נסיעה לריצה ארוכה" are removed with their series, and the plan sheet is unlinked. Runs once, in the installed app only ══
 (function(){
-  const FLAG='oneoffGym1228',RUN='mfcq3rhg3156t57lefjis8qpso',GYM='ego96st0g8vcksvagtmn3dchuc',DRV='oph86h31maljg6t8ghgc38c2gk',SHEET='1q3OX3C8R3iENzV2RHabSNyAbZm7b3UrLDfxlT3updlc';
+  const FLAG='oneoffGym1228',RUN='mfcq3rhg3156t57lefjis8qpso',GYM='ego96st0g8vcksvagtmn3dchuc',DRV='oph86h31maljg6t8ghgc38c2gk';
   const byLink=(sid,nm)=>{const k=Object.keys(calLinks).find(k=>k[0]==='r'&&calLinks[k]&&calLinks[k].eventId===sid);return tasks.find(x=>x.priority==='routine'&&(k?'r'+x.id===k:x.name===nm))};
   const run=async()=>{if(typeof oziMcp==='undefined'||!oziMcp||/claude|anthropic/i.test(location.hostname)||oziProfile()[FLAG])return;
     try{
-      const plans=oziPlans(),left=plans.filter(p=>p.sheetId!==SHEET&&p.routineId!==378);if(left.length!==plans.length)lsJset('ozi_plans',left);
       let ch=0;const r=byLink(RUN,'ריצה');
       if(r&&r.name!=='אימון בוקר'){ // another device may have done it already: then the old series is gone and this one leaves it
         let alive=true;try{const q=pay(await gcall(GCAL,'get_event',{eventId:RUN}));const s=q.event||q;if(s.status==='cancelled')alive=false}catch(e){if(/404|not ?found|deleted|410/i.test(String(e&&e.message||e)))alive=false}
