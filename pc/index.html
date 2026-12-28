@@ -484,10 +484,9 @@ body{font-family:'Rubik',sans-serif;background:var(--bg);color:var(--text);heigh
 <div class="modal-overlay" id="noteToTaskOverlay">
   <div class="modal">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-      <div style="font-size:var(--f15);font-weight:800">✅ הוסף למשימות</div>
+      <div style="font-size:var(--f15);font-weight:800">✅ הוסף למשימות: באיזה תחום?</div>
       <button onclick="document.getElementById('noteToTaskOverlay').classList.remove('open')" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer">✕</button>
     </div>
-    <div style="font-size:var(--f12);color:var(--muted);margin-bottom:12px">בחר תחום — המשימה תופיע תחת "לעשות"</div>
     <div id="noteToTaskDomains" style="display:flex;flex-direction:column;gap:8px"></div>
   </div>
 </div>
@@ -696,7 +695,6 @@ body{font-family:'Rubik',sans-serif;background:var(--bg);color:var(--text);heigh
       <div class="modal-field" id="nextDateField" style="display:none">
         <label class="modal-label">תאריך יעד הבא</label>
         <input type="date" class="modal-input" id="routineNextDate" style="direction:ltr">
-        <div style="font-size:var(--f10);color:var(--muted);margin-top:4px">לאחר ביצוע — יתחדש אוטומטית לחצי שנה קדימה</div>
       </div>
       <div style="display:flex;gap:10px">
         <div class="modal-field" style="flex:1">
@@ -2293,7 +2291,7 @@ function showChecklistTemplates() {
       <div style="font-size:24px">${list.icon}</div>
       <div style="flex:1">
         <div style="font-size:var(--f14);font-weight:700">${name}</div>
-        <div style="font-size:var(--f11);color:var(--muted);margin-top:2px">${totalItems>0?`${doneItems}/${totalItems} פריטים`:'ריק — לחץ להגדרה'}</div>
+        <div style="font-size:var(--f11);color:var(--muted);margin-top:2px">${totalItems>0?`${doneItems}/${totalItems} פריטים`:'ריק'}</div>
       </div>
       ${totalItems>0?`<div style="font-size:var(--f11);color:var(--c1);font-weight:600">${Math.round(doneItems/totalItems*100)}%</div>`:''}
       <div class="xchev" style="color:var(--muted2);font-size:var(--f16)">›</div>
@@ -3218,6 +3216,8 @@ function toggleDomainSection(id) {
 }
 
 // ── RENDER DASH ──
+// v9.143.5: lives here because the first renderDash() below runs before the later scripts exist; with any routine in the data it threw there and the dashboard button stayed empty
+function oziDoneShown(t){try{if(!t||!t.sleepUntil||!(new Date(t.sleepUntil)>new Date()))return false;const d=ymd(new Date());if(t.routine&&!isReminderRoutine(t)){const lg=(t.rlog||{})[d];if(lg)return lg==='done';return !!(t.undoPrev&&t.undoPrev.day===d)}return true}catch(e){return false}}
 function renderDash() {
   // שמור אילו תחומים ותתי-קטגוריות פתוחים לפני הרינדור
   const openDomains = new Set();
@@ -4444,8 +4444,7 @@ async function clearArchive() {
 // init — הכל מכווץ בפתיחה
 tasksCollapsed = true;
 collapsedGroups = new Set(['ממנהל ישיר','דחוף','חשוב','פרויקטים','רגיל','כללי']);
-renderDash();
-updateArchiveCount();
+try{renderDash();updateArchiveCount()}catch(e){console.warn('first render',e)} // the screen is drawn again once everything is loaded
 
 // הזרק אייקונים לכפתורים
 document.getElementById('btn-top3').innerHTML = I.trophy + '<span>Top 3</span>';
@@ -4574,7 +4573,7 @@ const oziDbReady=(async()=>{
       if(dbDeviceWasUsed&&loc>rem+5)useLocal=await uiConfirm(`במכשיר הזה יש ${loc} משימות פתוחות, ובענן ${rem}. להעלות לענן את הנתונים של המכשיר הזה במקום?`);
     }
     oziDbCol=col;
-    for(const k of DB_KEYS){
+    for(const k of ['ozi_tdel',...DB_KEYS.filter(x=>x!=='ozi_tdel')]){ // v9.143.3: deletions first, so an item another device deleted is not merged back from this device's old copy
       const r=remote[k];let local=null;try{local=localStorage.getItem(k)}catch(e){}
       if(!r){if(local!=null){dbMeta[k]=dbMeta[k]||Date.now();writeDbKey(k)}continue}
       if(!useLocal&&!firstSync&&local!=null&&(MERGE_KEYS.includes(k)||k==='ozi_tdel')){if(r.v!==local)applyDbValue(k,r.v,r.at);else dbMeta[k]=r.at;continue}
@@ -4591,7 +4590,7 @@ const oziDbReady=(async()=>{
     col.onSnapshot(s=>{
       if(s.metadata.hasPendingWrites)return;
       const vals=dbValuesFrom(s.docs);let changed=false;
-      for(const [k,r] of Object.entries(vals)){
+      for(const [k,r] of Object.entries(vals).sort((a,b)=>(b[0]==='ozi_tdel')-(a[0]==='ozi_tdel'))){ // v9.143.3: deletions first
         if(r.dev===dbDev||(r.at<=(dbMeta[k]||0)&&!MERGE_KEYS.includes(k)&&k!=='ozi_tdel'))continue;
         let local=null;try{local=localStorage.getItem(k)}catch(e){}
         if(r.v!==local){applyDbValue(k,r.v,r.at);changed=true}else{dbMeta[k]=r.at;saveDbMeta()}
@@ -5161,7 +5160,7 @@ function renderMailSuggestions(checked){
   const box=document.getElementById('mailContent');
   if(!mailSuggestions.length){box.innerHTML=mailHeader(checked?`בדקתי ${checked} מיילים`:'')+'<div style="font-size:var(--f13);color:var(--muted);padding:10px 0">לא מצאתי מיילים שדורשים ממך פעולה 👌</div>';return}
   const domOpts=sel=>domains.map(d=>`<option value="${oziEsc(d.id)}" ${d.id===sel?'selected':''}>${oziEsc(d.name)}</option>`).join('');
-  box.innerHTML=mailHeader(`${mailSuggestions.length} מיילים שדורשים פעולה. מה שתאשר ייכנס למשימות`)+mailSuggestions.map((s,i)=>`
+  box.innerHTML=mailHeader(`${mailSuggestions.length} מיילים שדורשים פעולה`)+mailSuggestions.map((s,i)=>`
     <div style="background:var(--s2);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px">
       <div style="font-size:var(--f11);color:var(--muted);margin-bottom:6px">${oziEsc(s.mail.from)} · ${oziEsc(s.mail.subject)}${s.mail.link?` · <a href="${oziEsc(s.mail.link)}" target="_blank" rel="noopener" style="color:var(--c1)">פתח מייל</a>`:''}</div>
       <input id="ms-name-${i}" value="${oziEsc(s.name)}" style="width:100%;background:var(--s1);border:1px solid var(--border2);border-radius:10px;padding:9px 11px;color:var(--text);font-family:inherit;font-size:var(--f15);font-weight:600;margin-bottom:6px;direction:rtl">
@@ -5343,7 +5342,7 @@ function renderToday(){
     routines.forEach(t=>{const [hh,mm]=t.routine.time.split(':').map(Number);const past=hh*60+mm<nowMin;h+=`<div style="opacity:${past?'.6':'1'}">${todayRow(t,{time:t.routine.time,routine:true})}</div>`});
     if(lsGet('routines_declined',false))h+=`<button onclick="addRoutinesToCalendar()" style="width:100%;padding:9px;background:none;border:1px dashed var(--border2);border-radius:10px;color:var(--muted);font-family:inherit;font-size:var(--f12);cursor:pointer;margin-top:4px">🗓️ הוסף את השגרות ליומן Google</button>`;
   }
-  h+=`<div style="font-size:var(--f11);color:var(--muted2);margin-top:18px;line-height:1.7">ביומן Google: <span style="color:#33b679">■</span> שגרות · <span style="color:#f4511e">■</span> משימות · <span style="color:#d50000">■</span> משימות דחופות · <span style="color:#8e24aa">■</span> משימות בפרויקט · פגישות ואירועים שלך נשארים בצבע שלהם</div><div style="height:30px"></div>`;
+  h+=`<div style="font-size:var(--f11);color:var(--muted2);margin-top:18px;line-height:1.7">ביומן Google: <span style="color:#33b679">■</span> שגרות · <span style="color:#f4511e">■</span> משימות · <span style="color:#d50000">■</span> משימות דחופות · <span style="color:#8e24aa">■</span> משימות בפרויקט</div><div style="height:30px"></div>`;
   el.innerHTML=h;
 }
 
@@ -5379,7 +5378,6 @@ function showUrgentReview(force){
   const btn=(id,act,label,bg)=>`<button onclick="urgentAct(${id},'${act}')" style="flex:1;padding:8px 4px;border-radius:9px;border:1px solid var(--border2);background:${bg||'var(--s3)'};color:var(--text);font-family:inherit;font-size:var(--f12);cursor:pointer">${label}</button>`;
   o.innerHTML=`<div style="background:var(--s1);border-radius:18px 18px 0 0;padding:18px 16px 26px;width:min(520px,100%);max-height:80vh;overflow-y:auto">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div style="font-size:var(--f16);font-weight:800">⏳ דחוף כבר יותר משבועיים</div><button onclick="document.getElementById('urgentReview').remove()" style="background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer">✕</button></div>
-    <div style="font-size:var(--f12);color:var(--muted);margin-bottom:14px">מה עושים עם כל אחת? "עדיין דחוף" יחזור לשאול בעוד שבועיים.</div>
     ${list.map(t=>`<div id="ur-${t.id}" style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:10px">
       <div style="font-size:var(--f14);font-weight:600;margin-bottom:3px">${oziEsc(t.name)}</div>
       <div style="font-size:var(--f11);color:var(--muted);margin-bottom:8px">${oziEsc(domName(t.domain))} · דחוף מ־${new Date(t.urgentSince).toLocaleDateString('he-IL')}</div>
@@ -5695,7 +5693,12 @@ function usePhoneLocation(){
   showToast('📍 מאתר מיקום…',null);
   navigator.geolocation.getCurrentPosition(
     pos=>{lsSetM('ozi_place',{lat:+pos.coords.latitude.toFixed(4),lon:+pos.coords.longitude.toFixed(4),at:Date.now()});placeChanged();showToast('✅ המיקום עודכן',null)},
-    err=>uiAlert(err.code===1?'לא התקבל אישור למיקום. אפשר לאשר מיקום להרשאות הדף ולנסות שוב.':'לא הצלחתי לאתר מיקום כרגע. נסה שוב בעוד רגע.'),
+    async err=>{
+      if(err.code!==1){uiAlert('לא הצלחתי לאתר מיקום כרגע. בדוק שהמיקום במכשיר דלוק ונסה שוב.');return}
+      const open=window.oziNative?.openPermissions; // the installed Android app can open its own permissions screen
+      if(!open){uiAlert('הדפדפן חוסם את המיקום. אפשר לאשר אותו בהרשאות האתר, ליד שורת הכתובת.');return}
+      if(await uiConfirm('ל־OZI אין הרשאת מיקום. לפתוח את ההרשאות בטלפון?'))open();
+    },
     {enableHighAccuracy:false,timeout:15000,maximumAge:3600000});
 }
 function resetPlace(){try{localStorage.removeItem('ozi_place')}catch(e){}if(typeof writeDbKey==='function'&&oziDbCol)oziDbCol.doc('ozi_place').delete().catch(()=>{});placeChanged()}
@@ -5835,7 +5838,7 @@ function projAnnualUI(){
   const on=document.getElementById('projAnnual').checked;
   document.getElementById('projAnnualBox').style.display=on?'block':'none';
   const lbl=document.querySelector('label[for="projectDueDate"],#projectDueDate')?.closest('.modal-field')?.querySelector('.modal-label');
-  if(lbl)lbl.textContent=on?'תאריך האירוע (אפשר של כל שנה)':'תאריך יעד (אופציונלי)';
+  if(lbl)lbl.textContent=on?'תאריך האירוע':'תאריך יעד (אופציונלי)';
   const d=document.getElementById('projectDueDate').value,hint=document.getElementById('projAnnualHint');
   if(hint)hint.textContent=d?('בלוח העברי: '+annualLabel({cal:'hebrew',...hebOf(d)})):'';
 }
@@ -5843,12 +5846,11 @@ function projAnnualUI(){
   const f=document.getElementById('projectDueDate')?.closest('.modal-field');if(!f)return;
   const box=document.createElement('div');box.className='modal-field';
   const sel='background:var(--s2);border:1px solid var(--border2);border-radius:10px;padding:8px;color:var(--text);font-family:inherit;font-size:var(--f13)';
-  box.innerHTML=`<label style="display:flex;gap:8px;align-items:center;font-size:var(--f13);cursor:pointer"><input type="checkbox" id="projAnnual" onchange="projAnnualUI()"> 🔁 חוזר כל שנה <span style="color:var(--muted);font-size:var(--f11)">(יום הולדת, יום נישואים, חג, חידוש ביטוח...)</span></label>
+  box.innerHTML=`<label style="display:flex;gap:8px;align-items:center;font-size:var(--f13);cursor:pointer"><input type="checkbox" id="projAnnual" onchange="projAnnualUI()"> 🔁 חוזר כל שנה</label>
   <div id="projAnnualBox" style="display:none;margin-top:10px;font-size:var(--f13)">
     <select id="projAnnualCal" style="${sel};width:100%"><option value="greg">לפי התאריך הלועזי</option><option value="hebrew">לפי התאריך העברי</option></select>
     <div id="projAnnualHint" style="font-size:var(--f11);color:var(--muted);margin:6px 2px"></div>
     <input type="hidden" id="projAnnualLead" value="14">
-    <div style="font-size:var(--f11);color:var(--muted);margin-top:6px">פרויקט רגיל לכל דבר. אחרי התאריך המשימות שלו (גם אלה שסיימת) נפתחות מחדש לשנה הבאה, עם אותו מרווח מהתאריך.</div>
   </div>`;
   f.after(box);
   document.getElementById('projectDueDate').addEventListener('input',projAnnualUI);
@@ -6280,7 +6282,6 @@ toggleRoutineSlot=function(k){const b=document.getElementById('routine-slot-body
 expandAllRoutines=function(){document.querySelectorAll('[id^="routine-slot-body-"]').forEach(el=>{el.style.display='block';routineOpen.add(el.id.slice(18))})};
 collapseAllRoutines=function(){document.querySelectorAll('[id^="routine-slot-body-"]').forEach(el=>el.style.display='none');routineOpen.clear()};
 // v9.141 (the user: why is a Friday routine struck through on Sunday?): a routine looks done (line + ✓) only on the day it was marked done. sleepUntil and the log stay as they are
-function oziDoneShown(t){try{if(!t||!t.sleepUntil||!(new Date(t.sleepUntil)>new Date()))return false;const d=ymd(new Date());if(t.routine&&!isReminderRoutine(t)){const lg=(t.rlog||{})[d];if(lg)return lg==='done';return !!(t.undoPrev&&t.undoPrev.day===d)}return true}catch(e){return false}}
 function routineRow(t,showDom){
   const now=new Date(),dom=domains.find(d=>d.id===t.domain),r=t.routine,rem=isReminderRoutine(t);
   const isDone=oziDoneShown(t);
@@ -6427,7 +6428,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.142';
+const OZI_VER='9.143.5';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -6536,7 +6537,7 @@ save=function(...a){try{return _save902(...a)}catch(e){oziLogErr('save',e);throw
 })();
 // leftover copies: OZI-made recurring series with a routine's exact title that aren't the linked one
 async function dedupeRoutineSeries(force){
-  if(!oziMcp)return;
+  if(!oziMcp)return;try{await (window.oziDbFresh?window.oziDbFresh():0)}catch(e){} // v9.143.4
   const last=+lsGet('dedupe_at',0)||0;if(!force&&Date.now()-last<6*3600*1000)return;
   lsSet('dedupe_at',Date.now());
   const from=new Date(),to=new Date(Date.now()+40*86400000); // v9.66: 40 days, so monthly series are seen too
@@ -7175,8 +7176,7 @@ function openWishCats(){
   const dom=domains.find(d=>d.id==='wishlist');if(!dom)return;
   document.getElementById('wishCatsBox')?.remove();
   const o=document.createElement('div');o.id='wishCatsBox';o.className='modal-overlay open';
-  o.innerHTML=`<div class="modal"><div style="font-size:var(--f16);font-weight:800;margin-bottom:4px">⭐ קטגוריות ב־Wish List</div>
-  <div style="font-size:var(--f12);color:var(--muted);margin-bottom:12px">בחר מה מעניין אותך, או הוסף משהו משלך.</div>
+  o.innerHTML=`<div class="modal"><div style="font-size:var(--f16);font-weight:800;margin-bottom:12px">⭐ קטגוריות ב־Wish List</div>
   <div class="wc-chips" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px"></div>
   <div style="display:flex;gap:8px"><input class="modal-input wc-in" placeholder="קטגוריה משלך…" maxlength="30" style="flex:1"><button class="wc-add" style="padding:0 16px;border-radius:10px;border:0;background:var(--c1);color:#fff;font-family:inherit;font-weight:700;cursor:pointer">הוסף</button></div>
   <div class="modal-btns" style="margin-top:16px"><button class="btn-primary wc-done" style="flex:1">סיום</button></div></div>`;
@@ -7459,9 +7459,9 @@ onDragStart=function(e){e.preventDefault()};
   window.quickAddToggle=function(){window.oziQuickAdd?quickAddOff():quickAddOn()};
   window.quickAddOn=function(){
     window.oziQuickAdd=true;const i=document.getElementById('inp'),c=document.getElementById('qaChip');
-    if(i){i.placeholder='מה צריך לעשות? OZI יסדר תחום, אנשים, דחיפות ותאריך';i.style.borderColor='var(--c1)';i.focus()}
+    if(i){i.placeholder='מה צריך לעשות?';i.style.borderColor='var(--c1)';i.focus()}
     if(c){c.style.background='var(--c1)';c.style.color='#fff';c.style.borderColor='var(--c1)'}
-    const m=document.getElementById('msgs');if(m){document.getElementById('qaHint')?.remove();const h=document.createElement('div');h.id='qaHint';h.className='msg ai';h.style.cssText='border:1.5px dashed var(--c1)';h.innerHTML='➕ <b>משימה מהירה</b><br>כתוב או הקלט מה צריך לעשות, ולחץ שלח. אסדר לבד תחום, אנשים, דחיפות, תאריך ופרויקט.<br><span style="color:var(--muted);font-size:var(--f12)">למשל: "להזמין את דנה למסעדה ביום חמישי בערב"</span>';m.appendChild(h);m.scrollTop=m.scrollHeight}
+    const m=document.getElementById('msgs');if(m){document.getElementById('qaHint')?.remove();const h=document.createElement('div');h.id='qaHint';h.className='msg ai';h.style.cssText='border:1.5px dashed var(--c1)';h.innerHTML='➕ <b>משימה מהירה</b><br>מה צריך לעשות?';m.appendChild(h);m.scrollTop=m.scrollHeight}
   };
   window.quickAddOff=function(){
     window.oziQuickAdd=false;const i=document.getElementById('inp'),c=document.getElementById('qaChip');
@@ -8375,11 +8375,11 @@ document.querySelectorAll('#moreSheet .more-btn, .bnav-extra button').forEach(b=
     const routineNames=new Set(tasks.filter(x=>x.priority==='routine').map(x=>x.name));
     const body=evs=>{
       let h=hd('השבוע הבא',`${lab(f)} עד ${lab(ymd(new Date(to-86400000)))}`)+`<div class="wk"><div class="kp"><div><b>${dueT.length+rem.length}</b><span>משימות ותזכורות</span></div><div><b>${evs?evs.length:'…'}</b><span>אירועים ביומן</span></div><div><b>${doneN}</b><span>בוצעו השבוע</span></div></div>`;
-      h+='<h3>ביומן</h3>'+(evs===null?'<div style="color:var(--muted);font-size:var(--f12)">טוען מהיומן…</div>':evs.length?evs.map(e=>`<div class="row"><div class="d">${lab(e.when)}</div><div>${esc(e.title)}</div></div>`).join(''):'<div style="color:var(--muted);font-size:var(--f12)">אין אירועים מיוחדים (שגרות לא מוצגות כאן)</div>');
+      h+='<h3>ביומן</h3>'+(evs===null?'<div style="color:var(--muted);font-size:var(--f12)">טוען מהיומן…</div>':evs.length?evs.map(e=>`<div class="row"><div class="d">${lab(e.when)}</div><div>${esc(e.title)}</div></div>`).join(''):'<div style="color:var(--muted);font-size:var(--f12)">אין אירועים מיוחדים</div>');
       h+='<h3>משימות עם תאריך</h3>'+(dueT.length?dueT.map(x=>`<div class="row" style="cursor:pointer" onclick="this.closest('.modal-overlay').classList.remove('open');openEditTask(${x.id})"><div class="d">${lab(x.dueDate)}</div><div>${esc(x.name)}</div></div>`).join(''):'<div style="color:var(--muted);font-size:var(--f12)">אין</div>');
       if(rem.length)h+='<h3>תזכורות</h3>'+rem.map(x=>`<div class="row"><div class="d">${lab(x.routine.nextDate)}</div><div>${esc(x.name)}</div></div>`).join('');
       if(projs.length)h+='<h3>פרויקטים עם יעד</h3>'+projs.map(p=>`<div class="row"><div class="d">${lab(p.dueDate)}</div><div>${esc(p.name)}</div></div>`).join('');
-      if(stuck)h+=`<h3>שים לב</h3><div class="row"><div>${stuck} פרויקטים תקועים. אפשר לראות אותם במסך היום.</div></div>`;
+      if(stuck)h+=`<h3>שים לב</h3><div class="row"><div>${stuck} פרויקטים תקועים</div></div>`;
       return h+'</div>';
     };
     const o=sheet('weekOverlay',body(oziMcp?null:[]));
@@ -8464,7 +8464,7 @@ document.querySelectorAll('#moreSheet .more-btn, .bnav-extra button').forEach(b=
   };
   window.showWelcome=function(){
     const h=`<div style="text-align:center;padding:8px 4px 4px"><div style="font-size:26px;font-weight:900;color:var(--c1);letter-spacing:-.5px">OZI</div><div style="font-size:var(--f12);color:var(--muted);margin-bottom:14px">just forget it</div>
-      <div style="font-size:var(--f15);font-weight:700;margin-bottom:6px">ברוך הבא! בוא נכיר</div><div style="font-size:var(--f13);color:var(--muted);margin-bottom:14px">כמה הגדרות קצרות ו־OZI יתאים את עצמו אליך. אפשר לדלג ולחזור לזה בכל זמן.</div>
+      <div style="font-size:var(--f15);font-weight:700;margin-bottom:6px">ברוך הבא! בוא נכיר</div>
       <input id="wzName" class="modal-input" placeholder="איך לקרוא לך?" value="${esc(P().name||'')}" style="margin-bottom:12px;text-align:center">
       <button id="wzGo" style="width:100%;min-height:48px;border:0;border-radius:12px;background:var(--c1);color:#fff;font-family:inherit;font-weight:800;font-size:var(--f15);cursor:pointer">בוא נתחיל</button>
       <button id="wzSkip" style="width:100%;min-height:44px;margin-top:8px;border:0;background:none;color:var(--muted);font-family:inherit;cursor:pointer">דלג, אחר כך</button></div>`;
@@ -8686,7 +8686,7 @@ document.querySelectorAll('#moreSheet .more-btn, .bnav-extra button').forEach(b=
     const o=sheet('shOverlay',hd('גיליון שיקוף','OZI מעתיק לגיליון את המשימות הפתוחות והפרויקטים, לקריאה בלבד')+
       `<div style="font-size:var(--f13);margin-bottom:8px">${OZI_SHEET?`מחובר לגיליון. <a href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(OZI_SHEET)}/edit" target="_blank" rel="noopener" style="color:var(--c1)">פתח</a>`:'עוד לא נבחר גיליון.'}</div>`+
       `<button class="sh-btn" id="shNew" style="background:var(--c1);color:#fff;border:0">צור גיליון חדש ב־Google Drive</button>`+
-      `<div style="font-size:var(--f12);color:var(--muted);margin:14px 0 6px">או הדבק קישור לגיליון קיים:</div><div style="display:flex;gap:8px"><input class="sr-in" id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/…" dir="ltr" style="flex:1"><button class="sh-btn" id="shUse" style="width:auto;margin:0;padding:0 16px">חבר</button></div>`+
+      `<div style="font-size:var(--f12);color:var(--muted);margin:14px 0 6px">קישור לגיליון קיים</div><div style="display:flex;gap:8px"><input class="sr-in" id="shUrl" placeholder="https://docs.google.com/spreadsheets/d/…" dir="ltr" style="flex:1"><button class="sh-btn" id="shUse" style="width:auto;margin:0;padding:0 16px">חבר</button></div>`+
       (OZI_SHEET?`<button class="sh-btn" id="shOff" style="color:var(--red)">הפסק לשקף לגיליון</button>`:'')+FOOT);
     o.querySelector('#shUse').onclick=()=>{const id=idFrom(o.querySelector('#shUrl').value);if(!id)return showToast('זה לא נראה כמו קישור לגיליון Google',null);o.classList.remove('open');useSheet(id)};
     o.querySelector('#shOff')?.addEventListener('click',async()=>{if(!(await uiConfirm('להפסיק לשקף לגיליון? הגיליון עצמו לא יימחק.')))return;o.classList.remove('open');useSheet('')});
@@ -8905,7 +8905,7 @@ document.querySelectorAll('#moreSheet .more-btn, .bnav-extra button').forEach(b=
   })(0);
 
   // ── the three directions into the topic ──
-  const go=txt=>{document.getElementById('lifeOverlay')?.classList.remove('open');document.getElementById('settingsBox')?.remove();
+  const go=txt=>{document.getElementById('lifeOverlay')?.classList.remove('open');if(!document.querySelector('#settingsBox.away'))document.getElementById('settingsBox')?.remove();
     chatOpenTopic('life');setTimeout(()=>{document.getElementById('inp')?.blur();sq(txt)},180)};
   window.lifeTalk=()=>go('אני רוצה לספר לך על תמונת ההצלחה שלי: איפה אני רוצה לראות את עצמי ומה חשוב לי.');
   window.lifeHelp=()=>go('אני עוד לא בטוח מה תמונת ההצלחה שלי. בוא נצא לדרך, תעזור לי?');
@@ -8922,7 +8922,7 @@ document.querySelectorAll('#moreSheet .more-btn, .bnav-extra button').forEach(b=
   window.showLifePlan=function(){
     const done=lifeDoms().filter(hasPlan).length;
     let h=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px"><div style="font-size:var(--f18,20px);font-weight:800">${LIFE_NAME}</div><button aria-label="סגור" onclick="this.closest('.modal-overlay').classList.remove('open')" style="width:40px;height:40px;flex-shrink:0;border-radius:50%;border:1px solid var(--border);background:var(--s2);color:var(--text);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center">✕</button></div>
-      <p class="lp-p">תאר מה החזון שלך בכל תחום בחייך, איפה אתה רוצה לראות את עצמך בעוד כמה שנים, ומה אתה צריך לעבור בדרך. <a onclick="lifeTalk()">ספר לי</a>. לא בטוח? <a onclick="lifeHelp()">תן לי לעזור לך</a>.${done?` כבר בנינו ${done} תחומים, אפשר גם <a onclick="lifeLink()">לחבר אליהם משימות</a>.`:''}</p>
+      <button class="sh-btn" style="background:var(--c1);color:#fff;border:0" onclick="lifeTalk()">ספר ל־OZI על החזון שלי</button><button class="sh-btn" onclick="lifeHelp()">בנה איתי חזון</button>${done?'<button class="sh-btn" onclick="lifeLink()">חבר משימות ליעדים</button>':''}
       <button class="sh-btn" onclick="this.closest('.modal-overlay').classList.remove('open')">סגור</button>`;
     let o=document.getElementById('lifeOverlay');if(!o){o=document.createElement('div');o.id='lifeOverlay';o.className='modal-overlay';o.innerHTML='<div class="modal" style="max-height:90vh;overflow-y:auto"></div>';o.onclick=e=>{if(e.target===o)o.classList.remove('open')}}
     document.body.appendChild(o);o.querySelector('.modal').innerHTML=h;o.classList.add('open')};
@@ -9099,11 +9099,9 @@ body.oz-dragging,body.oz-dragging *{-webkit-user-select:none!important;user-sele
 .mg-bar{display:flex;justify-content:center;gap:10px;margin-top:14px}
 .mg-bar.fl{position:fixed;left:12px;right:12px;bottom:calc(var(--navh,58px) + var(--safe,0px) + 12px);z-index:70;margin:0 auto;max-width:460px;flex-wrap:wrap;align-items:center;padding:10px 12px;border-radius:18px;background:var(--s1);border:1px solid var(--border2);box-shadow:0 10px 30px rgba(20,20,50,.18)}
 @media (min-width:900px){.mg-bar.fl{right:calc(var(--side,220px) + 12px);bottom:16px}}
-.mg-bar.fl .mg-hint{width:100%;margin:0 0 2px}
 #panel-more .mg-bar button{min-height:40px!important;padding:0 16px!important;border-radius:20px!important;border:1px solid var(--border2)!important;background:var(--s2)!important;color:var(--text)!important;font-family:inherit;font-weight:700;font-size:var(--f13)!important;cursor:pointer}
 #panel-more .mg-bar button.p{background:var(--c1)!important;color:#fff!important;border-color:var(--c1)!important}
-#panel-more.mg-editing{padding-bottom:calc(240px + var(--safe,0px))!important}
-.mg-hint{text-align:center;font-size:var(--f12);color:var(--muted);margin-top:10px}`;
+#panel-more.mg-editing{padding-bottom:calc(240px + var(--safe,0px))!important}`;
   document.head.appendChild(st);
   const keyOf=b=>{const s=[...b.querySelectorAll('span')].pop();return (s?s.textContent:b.textContent).trim()};
   let editing=false,changed=false,G=null,lp=null,sx=0,sy=0,drag=null,raf=0;
@@ -9116,9 +9114,9 @@ body.oz-dragging,body.oz-dragging *{-webkit-user-select:none!important;user-sele
       b.style.transition='translate .2s ease';b.style.translate='0px 0px';clearTimeout(b._ft);b._ft=setTimeout(()=>{b.style.transition='';b.style.translate=''},240)})};
   function setEditUI(){
     const g=G;if(!g)return;g.classList.toggle('edit',editing);const pm=document.getElementById('panel-more');pm&&pm.classList.toggle('mg-editing',editing);
-    pm&&pm.querySelectorAll('.mg-bar,.mg-hint').forEach(x=>x.remove());
+    pm&&pm.querySelectorAll('.mg-bar').forEach(x=>x.remove());
     const bar=document.createElement('div');bar.className='mg-bar'+(editing?' fl':'');
-    if(editing)bar.innerHTML='<div class="mg-hint">גרור אייקון למקום החדש שלו</div><button class="p" data-a="done">סיום</button><button data-a="auto">לפי שימוש</button>';
+    if(editing)bar.innerHTML='<button class="p" data-a="done">סיום</button><button data-a="auto">לפי שימוש</button>';
     else bar.innerHTML='<button data-a="edit">סידור האייקונים</button>';
     g.after(bar);
     bar.onclick=e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
@@ -9688,7 +9686,7 @@ body.oz-dragging,body.oz-dragging *{-webkit-user-select:none!important;user-sele
 <script>
 // ══ v9.73 (scan fixes): calendar sync waits for the cloud data, so a device never sees "missing" tasks; a stray _why is cleaned from saved tasks once; notes are deleted with a 5s undo instead of a question ══
 (function(){
-  const _rcs=runCalSync;runCalSync=async function(...a){try{await oziDbReady}catch(e){}return _rcs.apply(this,a)};
+  const _rcs=runCalSync;runCalSync=async function(...a){try{await oziDbReady}catch(e){}try{await (window.oziDbFresh?window.oziDbFresh():0)}catch(e){}return _rcs.apply(this,a)}; // v9.143.4: on the phone, after a return from the background, wait for the fresh copy from Drive first
   (function run(n){try{if(!oziProfile().why_v973){let c=0;tasks.forEach(t=>{if('_why' in t){delete t._why;c++}});setProfile('why_v973',1);save()}}catch(e){if(n<2)setTimeout(()=>run(n+1),4000)}})(0);
   const delNote=id=>{const i=notes_data.findIndex(n=>String(n.id)===String(id));if(i<0)return;const n=notes_data[i];
     notes_data.splice(i,1);saveNotes();try{renderNotepadList()}catch(e){}
@@ -9805,8 +9803,8 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
   // ── "משהו לא עבד" ──
   window.oziReport=function(){
     let o=document.getElementById('repOv');if(!o){o=document.createElement('div');o.id='repOv';o.className='modal-overlay';o.style.zIndex='10030';o.onclick=e=>{if(e.target===o)o.classList.remove('open')};document.body.appendChild(o)}
-    o.innerHTML=`<div class="modal"><div style="font-size:var(--f16);font-weight:800;margin-bottom:4px">משהו לא עבד?</div><div style="font-size:var(--f12);color:var(--muted);margin-bottom:10px">תאר בקצרה מה ניסית ומה קרה. OZI ישמור את זה יחד עם השיחה האחרונה ויומן השגיאות, כדי שיהיה אפשר לתקן.</div>
-      <textarea id="repTx" rows="4" style="width:100%;box-sizing:border-box;border-radius:12px;border:1px solid var(--border2);background:var(--s2);color:var(--text);font-family:inherit;font-size:16px;padding:10px" placeholder="למשל: ביקשתי להזיז את הריצה ל־6:00 והיא לא זזה"></textarea>
+    o.innerHTML=`<div class="modal"><div style="font-size:var(--f16);font-weight:800;margin-bottom:12px">משהו לא עבד?</div>
+      <textarea id="repTx" rows="4" style="width:100%;box-sizing:border-box;border-radius:12px;border:1px solid var(--border2);background:var(--s2);color:var(--text);font-family:inherit;font-size:16px;padding:10px" placeholder="מה ניסית ומה קרה?"></textarea>
       <div style="display:flex;gap:10px;margin-top:12px"><button id="repGo" style="flex:1;min-height:48px;border:0;border-radius:12px;background:var(--c1);color:#fff;font-family:inherit;font-weight:800;font-size:var(--f15);cursor:pointer">שמור דיווח</button><button id="repNo" style="flex:1;min-height:48px;border:1px solid var(--border2);border-radius:12px;background:var(--s1);color:var(--text);font-family:inherit;font-weight:700;cursor:pointer">ביטול</button></div></div>`;
     o.classList.add('open');setTimeout(()=>o.querySelector('#repTx').focus(),50);
     o.querySelector('#repNo').onclick=()=>o.classList.remove('open');
@@ -9887,7 +9885,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
   window.showRoutineLib=function(){
     let o=document.getElementById('libOv');if(!o){o=document.createElement('div');o.id='libOv';o.className='modal-overlay';o.onclick=e=>{if(e.target===o)o.classList.remove('open')};document.body.appendChild(o)}
     const jw=typeof jewishOn==='function'?jewishOn():false;
-    let h=`<div class="modal" style="max-height:88vh;overflow-y:auto"><div style="font-size:var(--f16);font-weight:800">ספריית שגרות</div><div style="font-size:var(--f12);color:var(--muted);margin:2px 0 12px">בחר שגרה, התאם את השעה והימים, ושמור. היא תיכנס ליומן כמו כל שגרה.</div>`;
+    let h=`<div class="modal" style="max-height:88vh;overflow-y:auto"><div style="font-size:var(--f16);font-weight:800">ספריית שגרות</div>`;
     LIB.forEach(([cat,items,need],ci)=>{if(need==='jewish'&&!jw)return;
       h+=`<div class="lib-cat">${cat}</div>`+items.map((it,i)=>{const on=have(it[0]);return `<button class="lib-it${on?' on':''}" data-c="${ci}" data-i="${i}" ${on?'disabled':''}><span class="n">${oziEsc(it[0])}</span><span class="d">${on?'כבר קיימת אצלך':desc(it)}</span></button>`}).join('')});
     h+=`<button class="lib-close">סגור</button></div>`;o.innerHTML=h;o.classList.add('open');try{ensureModalX()}catch(e){}
@@ -9935,7 +9933,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
     const nav=`<div class="wz-nav">${i?'<button class="pv">הקודם</button>':''}<button class="sk">דלג</button><button class="nx">${i===S.length-1?'סיום':'הבא'}</button></div>`;
     const go=d=>{if(d>0&&seen)setProfile(seen,true);if(d>0)setProfile('wzStep',i+1);save();oziWizard(i+d)};
     if(k==='__lib'){let o=document.getElementById('wzLib');if(!o){o=document.createElement('div');o.id='wzLib';o.className='modal-overlay';document.body.appendChild(o)}
-      o.innerHTML=`<div class="modal">${head}<button class="wz-libgo" style="width:100%;min-height:52px;border:1.5px dashed var(--c1);border-radius:14px;background:var(--c1l);color:var(--c1);font-family:inherit;font-weight:800;font-size:var(--f15);cursor:pointer">פתח את ספריית השגרות</button><div style="font-size:var(--f12);color:var(--muted);margin-top:8px">אפשר לחזור לספרייה מתי שתרצה ממסך השגרות.</div>${nav}</div>`;o.classList.add('open');
+      o.innerHTML=`<div class="modal">${head}<button class="wz-libgo" style="width:100%;min-height:52px;border:1.5px dashed var(--c1);border-radius:14px;background:var(--c1l);color:var(--c1);font-family:inherit;font-weight:800;font-size:var(--f15);cursor:pointer">פתח את ספריית השגרות</button>${nav}</div>`;o.classList.add('open');
       o.querySelector('.wz-libgo').onclick=()=>{o.classList.remove('open');showRoutineLib();const iv=setInterval(()=>{if(!document.querySelector('#libOv.open,#modalOverlay.open')){clearInterval(iv);oziWizard(i)}},600)};
       o.querySelector('.nx').onclick=()=>{o.classList.remove('open');go(1)};o.querySelector('.sk').onclick=()=>{o.classList.remove('open');go(1)};o.querySelector('.pv')?.addEventListener('click',()=>{o.classList.remove('open');go(-1)});return}
     setOpen=k;showSettings();const box=document.getElementById('settingsBox');if(!box)return;box.classList.add('wz');
@@ -10201,7 +10199,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
   #mapOv .mb.zoom svg{width:1600px;max-width:none}
   #mapOv .tip{font-size:var(--f11,11px);color:var(--muted);text-align:center;padding:0 16px 12px}`;document.head.appendChild(css);
   window.showTaskMap=function(){document.getElementById('mapOv')?.remove();const o=document.createElement('div');o.id='mapOv';
-    o.innerHTML=`<div class="mh"><b>המפה שלי</b><button class="pri" onclick="oziMapPng()">הורד כתמונה</button><button onclick="document.getElementById('mapOv').remove()" aria-label="סגור">✕</button></div><div class="mb" onclick="this.classList.toggle('zoom')">${oziMapSvg()}</div><div class="tip">לחיצה על המפה מגדילה ומקטינה אותה</div>`;
+    o.innerHTML=`<div class="mh"><b>המפה שלי</b><button class="pri" onclick="oziMapPng()">הורד כתמונה</button><button onclick="document.getElementById('mapOv').remove()" aria-label="סגור">✕</button></div><div class="mb" onclick="this.classList.toggle('zoom')">${oziMapSvg()}</div>`;
     document.body.appendChild(o)};
   window.oziMapPng=async function(){try{const svg=oziMapSvg();const img=new Image();const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
       await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});
@@ -10263,7 +10261,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
   const svgNow=()=>mode==='mind'?oziMindSvg():oziMapSvg();
   window.oziMapMode=m=>{mode=m;const o=document.getElementById('mapOv');if(!o)return;o.querySelector('.mb').innerHTML=svgNow();o.querySelectorAll('.mt button').forEach(b=>b.classList.toggle('on',b.dataset.m===m))};
   window.showTaskMap=function(){document.getElementById('mapOv')?.remove();const o=document.createElement('div');o.id='mapOv';
-    o.innerHTML=`<div class="mh"><b>המפה שלי</b><button class="pri" onclick="oziMapPng()">הורד כתמונה</button><button onclick="document.getElementById('mapOv').remove()" aria-label="סגור">✕</button></div><div class="mt"><button data-m="mind" onclick="oziMapMode('mind')">מפת חשיבה</button><button data-m="board" onclick="oziMapMode('board')">לוח</button></div><div class="mb" onclick="this.classList.toggle('zoom')">${svgNow()}</div><div class="tip">לחיצה על המפה מגדילה ומקטינה אותה</div>`;
+    o.innerHTML=`<div class="mh"><b>המפה שלי</b><button class="pri" onclick="oziMapPng()">הורד כתמונה</button><button onclick="document.getElementById('mapOv').remove()" aria-label="סגור">✕</button></div><div class="mt"><button data-m="mind" onclick="oziMapMode('mind')">מפת חשיבה</button><button data-m="board" onclick="oziMapMode('board')">לוח</button></div><div class="mb" onclick="this.classList.toggle('zoom')">${svgNow()}</div>`;
     document.body.appendChild(o);oziMapMode(mode)};
   const _png=oziMapPng;window.oziMapPng=function(){const keep=window.oziMapSvg;if(mode==='mind')window.oziMapSvg=window.oziMindSvg;try{return _png()}finally{window.oziMapSvg=keep}};
 })();
@@ -10374,7 +10372,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
     const now=new Date(),inH=h=>{const d=new Date(now.getTime()+h*3600e3);d.setMinutes(Math.ceil(d.getMinutes()/5)*5,0,0);return d};
     const o=document.createElement('div');o.id='mvSheet';
     const draw=()=>{const quick=day===tdy()?[[1,'בעוד שעה'],[2,'בעוד שעתיים']].filter(([h])=>ymd(inH(h))===tdy()).map(([h,l])=>`<button data-t="${hm(inH(h))}">${l}</button>`).join('')+(now.getHours()<20?'<button data-t="20:00">בערב 20:00</button>':''):'';
-      o.innerHTML=`<div class="bx"><b>לדחות את "${oziEsc(t.name)}"</b><div class="sub">${f==='daily'||!f?'שגרה יומית: אפשר לדחות רק להמשך היום':['weekly','biweekly','triweekly'].includes(f)?'שגרה שבועית: אפשר לדחות עד סוף השבוע':'אפשר לדחות עד סוף החודש'}</div>
+      o.innerHTML=`<div class="bx"><b style="display:block;margin-bottom:12px">לדחות את "${oziEsc(t.name)}"${f==='daily'||!f?' להמשך היום':''}</b>
       ${days.length>1?`<div class="ch">${days.slice(0,14).map(d=>`<button data-d="${d}" class="${d===day?'on':''}">${d===tdy()?'היום':d===addDays(tdy(),1)?'מחר':'יום '+HE[new Date(d+'T12:00:00').getDay()]+' '+(+d.slice(8,10))+'.'+(+d.slice(5,7))}</button>`).join('')}</div>`:''}
       ${quick?`<div class="ch">${quick}</div>`:''}<div class="row"><span style="font-size:var(--f13,13px);font-weight:700">בשעה</span><input type="time" value="${tm||(day===tdy()?hm(inH(1)):t.routine?.time||'09:00')}"></div>
       <button class="go">דחה</button><button class="x" style="width:100%;min-height:40px;margin-top:6px;border:0;background:transparent;color:var(--muted);font-family:inherit;font-weight:700;cursor:pointer">ביטול</button></div>`};
@@ -11390,10 +11388,10 @@ ${txt.slice(0,12000)}`;
   function drawWiz(){const o=document.getElementById('dreamWiz');if(!o)return;const w=tasks.find(x=>x.id===W.id);
     const doms=domains.filter(d=>d.id!=='wishlist');const C=(arr,key,cur)=>`<div class="chs">${arr.map(([v,l])=>`<button data-${key}="${E(v)}" class="${String(cur)===String(v)?'on':''}">${E(l)}</button>`).join('')}</div>`;
     let h=`<div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><h3>נגשים חלום?</h3><button data-x="1" aria-label="סגור" style="background:none;border:0;font-size:22px;color:var(--muted);cursor:pointer">✕</button></div><div class="dn">${E(w?.name)}</div>`;
-    if(W.step===1){h+=`<div class="lb">כמה זה גדול?</div>
-      <button class="op" data-k="task">${IC.step}<div><b>צעד אחד</b><span>פעולה אחת ואפשר לסמן שזה קרה</span></div></button>
-      <button class="op" data-k="routine">${IC.loop}<div><b>הרגל שחוזר</b><span>משהו שעושים כל יום, כל שבוע או כל חודש</span></div></button>
-      <button class="op" data-k="project">${IC.proj}<div><b>כמה צעדים</b><span>משהו גדול שמתפרק לכמה משימות</span></div></button>
+    if(W.step===1){h+=`<div class="lb">מה זה יהיה?</div>
+      <button class="op" data-k="task">${IC.step}<div><b>משימה אחת</b></div></button>
+      <button class="op" data-k="routine">${IC.loop}<div><b>שגרה קבועה</b></div></button>
+      <button class="op" data-k="project">${IC.proj}<div><b>פרויקט עם כמה משימות</b></div></button>
       <button class="lnk" data-chat="1">לא בטוח? נתכנן את זה יחד עם OZI</button>`}
     else{h+=`<div class="lb">שם</div><input type="text" id="dwName" value="${E(W.name)}"><div class="lb">לאיזה תחום זה שייך?</div>${C(doms.map(d=>[d.id,d.name]),'dm',W.dom)}`;
       if(W.kind==='task'){h+=`<div class="lb">מתי?</div>${C([['','בלי תאריך'],['week','השבוע'],['month','החודש'],['date','תאריך']],'wh',W.when)}${W.when==='date'?`<div style="margin-top:8px"><input type="date" id="dwDate" value="${E(W.date)}"></div>`:''}
@@ -12529,7 +12527,7 @@ ${txt.slice(0,12000)}`;
   window.oziAboutBlock=function(){
     const a=get().trim();
     let ppl='';try{ppl=(typeof PEOPLE!=='undefined'?PEOPLE:[]).filter(p=>p&&p.name).slice(0,60).map(p=>p.name+(p.note?' ('+p.note+')':'')+(p.domains&&p.domains.length&&typeof domName==='function'?' ['+p.domains.map(domName).join('/')+']':'')).join(', ')}catch(e){}
-    return `=== מה ש${oziName()} סיפר על עצמו ===\n${a||'עוד לא סיפר. אם זה עוזר, אפשר להציע לו לכתוב בהגדרות ← הצ\'אט והקול ← "מה OZI צריך לדעת עליך".'}\n${ppl?'אנשים מוכרים: '+ppl+'\n':''}\n`;
+    return `=== מה ש${oziName()} סיפר על עצמו ===\n${a||'עוד לא סיפר. אם זה עוזר, אפשר להציע לו לכתוב בהגדרות ← כללי ← "מה OZI צריך לדעת עליך".'}\n${ppl?'אנשים מוכרים: '+ppl+'\n':''}\n`;
   };
   const _ss=showSettings;showSettings=function(){
     _ss.apply(this,arguments);
@@ -12929,7 +12927,7 @@ setInterval(oziMorningCheck,10*60*1000);
     ['general','כללי','#5E5CE6','<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>'],
     ['domains','תחומים ויעדים','#34A853','<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'],
     ['remind','התראות','#F2994A','<path d="M18 8.5a6 6 0 0 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 14.5 18 8.5"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/>'],
-    ['chat','הצ\'אט והקול','#0A84FF','<path d="M20.5 12a8 8 0 0 1-8.5 7.5c-1.3 0-2.6-.3-3.7-.8L3.5 20l1.4-4A7.2 7.2 0 0 1 3.5 12 8 8 0 0 1 12 4.5a8 8 0 0 1 8.5 7.5z"/>'],
+    ['chat','בינה מלאכותית','#0A84FF','<path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9z"/><path d="M18.5 3.5v4M16.5 5.5h4M18.5 16.5v4M16.5 18.5h4"/>'],
     ['account','חיבורים וגיבוי','#8E8E93','<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 10.5a4 4 0 0 1-.5 8z"/>'],
   ];
   const SEC2PAGE={general:'general',place:'general',jewish:'general',domains:'domains',remind:'remind',conn:'account',data:'account',native:'account'};
@@ -12941,9 +12939,9 @@ setInterval(oziMorningCheck,10*60*1000);
 #settingsBox .sp-ver{margin-top:auto;text-align:center;font-size:var(--f12);color:var(--muted)}
 #settingsBox .sp-row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 14px;border:0;background:none;color:var(--text);font-family:inherit;text-align:right;cursor:pointer}
 #settingsBox .sp-row .tx{flex:1;min-width:0}#settingsBox .sp-row b{display:block;font-size:var(--f15);font-weight:700}
-#settingsBox .sp-row .sb{display:block;font-size:var(--f12);color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#settingsBox .sp-row .sb:empty{display:none}#settingsBox .sp-row .sb{font-size:var(--f12);color:var(--red);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #settingsBox .sp-row .ic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}#settingsBox .sp-row .ch{color:var(--muted);flex:none;display:flex}
-#settingsBox .sp-page{display:none}#settingsBox.sp-in .sp-page.on{display:flex;flex-direction:column;flex:1}#settingsBox .sp-body{flex:1;padding-bottom:8px}
+#settingsBox.away{display:none!important}#settingsBox .sp-page{display:none}#settingsBox.sp-in .sp-page.on{display:flex;flex-direction:column;flex:1}#settingsBox .sp-body{flex:1;padding-bottom:8px}
 #settingsBox .sp-top{display:flex;align-items:center;gap:10px;padding:12px 0;position:sticky;top:0;background:var(--bg);z-index:31}
 #settingsBox .sp-top button{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--s1);color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 #settingsBox .sp-top div{font-size:var(--f18,19px);font-weight:800}
@@ -12954,7 +12952,7 @@ setInterval(oziMorningCheck,10*60*1000);
 #settingsBox .st-h{font-size:var(--f12);font-weight:700;color:var(--muted);padding:0 14px 6px}
 #settingsBox .st-c{background:var(--s1);border:1px solid var(--border);border-radius:14px;overflow:hidden}
 #settingsBox .st-c>*+*:not(:empty),#settingsBox .st-c [data-slot]>*+*{border-top:1px solid var(--border)}#settingsBox .st-c>[data-slot]:empty{display:none}
-#settingsBox .st-n{font-size:var(--f12);color:var(--muted);line-height:1.45;padding:6px 14px 0}#settingsBox .st-c .st-n{padding:10px 14px}
+#settingsBox .st-n{font-size:var(--f12);color:var(--muted);line-height:1.45;padding:6px 14px 0}#settingsBox .st-c .st-n{padding:10px 14px}#settingsBox .st-n:empty{display:none}#settingsBox .st-v.tx{flex:0 1 auto;overflow-wrap:anywhere;font-size:var(--f13)}
 #settingsBox .st-r{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;box-sizing:border-box;border:0;background:none;color:var(--text);font-family:inherit;font-size:var(--f14);text-align:right;margin:0;font-weight:400}
 #settingsBox button.st-r,#settingsBox label.st-r,#settingsBox a.st-r{cursor:pointer;text-decoration:none}#settingsBox button.st-r:active{background:var(--s3)}
 #settingsBox .st-l{flex:1 1 auto;min-width:0;font-weight:600}#settingsBox .st-l small{display:block;font-size:var(--f12);font-weight:400;color:var(--muted);margin-top:1px;line-height:1.4}
@@ -12977,28 +12975,47 @@ setInterval(oziMorningCheck,10*60*1000);
 
   // ── row builders ──
   const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;if(tag==='button')e.type='button';return e};
-  const lab=(t,sub)=>{const l=el('span','st-l',t);if(sub){l.appendChild(el('small','',sub))}return l};
-  const row=(tag,t,sub,...ctl)=>{const r=el(tag,'st-r');r.append(lab(t,sub),...ctl.filter(Boolean));return r};
+  const lab=(t,sub)=>{const l=el('span','st-l',t);if(sub)l.appendChild(el('small','',sub));return l};
+  // no explanations under a name (the user, 28.12): the current value sits beside it, and only a problem to fix gets a line below (warn)
+  const row=(tag,t,val,...ctl)=>{const r=el(tag,'st-r');r.append(lab(t),...[val&&el('span','st-v tx',val),...ctl].filter(Boolean));return r};
   const S=window.oziSet={
-    group(parent,title,note){const g=el('div','st-g');if(title)g.appendChild(el('div','st-h',title));const c=el('div','st-c');g.appendChild(c);if(note)g.appendChild(el('div','st-n',note));parent.appendChild(g);return c},
+    group(parent,title){const g=el('div','st-g');if(title)g.appendChild(el('div','st-h',title));const c=el('div','st-c');g.appendChild(c);parent.appendChild(g);return c},
     slot(name){const d=el('div');d.dataset.slot=name;return d},
     note:t=>el('div','st-n',t),
     btn(t,fn,full){const b=el('button','st-b'+(full?' full':''),t);b.onclick=fn;return b},
-    row:(t,sub,...ctl)=>row('div',t,sub,...ctl),
+    row:(t,val,...ctl)=>row('div',t,val,...ctl),
+    warn(t,why,...ctl){const r=el('div','st-r');r.append(lab('⚠️ '+t,why),...ctl.filter(Boolean));return r},
     // a choice: the select stays the value holder (hidden in the row), a tap opens the centered picker
-    pick(t,sel,sub,extra){const v=el('span','st-v'),tx=el('span');v.append(tx);v.insertAdjacentHTML('beforeend',updn);const b=row(extra?'div':'button',t,sub,v,extra);
+    pick(t,sel,extra){const v=el('span','st-v'),tx=el('span');v.append(tx);v.insertAdjacentHTML('beforeend',updn);const b=row(extra?'div':'button',t,'',v,extra);
       const draw=()=>{tx.textContent=(sel.selectedOptions[0]?.text||'').replace(/\s*\(ברירת מחדל\)/,'')};
       sel.style.display='none';sel.dataset.seg='1';sel.dataset.lb=t;b.appendChild(sel);sel.addEventListener('change',draw);draw();
       const open=e=>{if(extra&&extra.contains(e.target)||e.target===sel)return;oziSelOpen(sel)};b.onclick=open;if(extra)b.style.cursor='pointer';return b},
     seg(t,opts,cur,fn){const s=el('span','st-s');opts.forEach(([v,l])=>{const b=el('button',v===cur?'on':'',l);b.onclick=()=>{[...s.children].forEach(x=>x.classList.toggle('on',x===b));fn(v)};s.appendChild(b)});return row('div',t,'',s)},
-    toggle:(t,input,sub)=>row('label',t,sub,input),
-    input(t,input,unit,sub){const r=row('label',t,sub,input);if(unit)r.appendChild(el('span','',unit));return r},
+    toggle:(t,input)=>row('label',t,'',input),
+    input(t,input,unit){const r=row('label',t,'',input);if(unit)r.appendChild(el('span','',unit));return r},
     act(t,fn,val,cls){const b=row('button',t,'',val!=null?(()=>{const v=el('span','st-v');v.append(el('span','',val));v.insertAdjacentHTML('beforeend',chev);return v})():null);b.className+=' '+(cls||(val==null?'link':''));b.onclick=fn;return b},
     fold(t,val,rows){const d=el('details','st-f'),s=el('summary');const r=row('div',t,'',el('span','st-v'));r.lastChild.append(el('span','fv',val||''));r.lastChild.insertAdjacentHTML('beforeend',chev);s.appendChild(r);d.append(s,el('div',rows?'rows':''));d.body=d.lastChild;d.val=x=>{s.querySelector('.fv').textContent=x};return d},
-    sub(k,t){const s=document.querySelector(`#settingsBox .sp-row[data-k="${k}"] .sb`);if(s)s.textContent=t},
+    // the topic list shows names only; a line appears under one just when something there needs fixing
+    alert(k,t){const s=document.querySelector(`#settingsBox .sp-row[data-k="${k}"] .sb`);if(s)s.textContent=t?'⚠️ '+t:''},
   };
 
   let snap=null,curPage=null;
+  // v9.143.5 (the user: closing "תמונת ההצלחה שלי" landed on עוד): a window opened from a settings page only hides settings. When that window, the chat it led to, or the domain editing ends, the same page is back at the same place
+  let away=null;
+  const awayBusy=()=>document.getElementById('lifeOverlay')?.classList.contains('open')||document.getElementById('chatScreen')?.style.display==='flex'||(away.edit&&editMode);
+  function dropAway(){away?.mo.disconnect();away=null}
+  function leave(edit){const box=document.getElementById('settingsBox');if(!box)return;dropAway();
+    away={edit,top:box.firstElementChild.scrollTop,chat:false,mo:new MutationObserver(()=>{if(!away)return;if(document.getElementById('chatScreen')?.style.display==='flex')away.chat=true;if(!awayBusy())comeBack()})};
+    box.classList.add('away');
+    ['lifeOverlay','chatScreen'].forEach(id=>{const e=document.getElementById(id);if(e)away.mo.observe(e,{attributes:true,attributeFilter:['class','style']})})}
+  function comeBack(){const a=away,box=document.getElementById('settingsBox');dropAway();if(!box)return;
+    if(a.edit?.panel&&a.edit.panel!=='dash'){go(a.edit.panel);const pn=document.querySelector('.panel.on');if(pn)pn.scrollTop=a.edit.y}
+    box.classList.remove('away');
+    // the chat or the editing may have changed data: draw it again, and ביטול covers only what is changed from here on
+    if(a.edit||a.chat){showSettings();if(curPage)snap=lsAll()}
+    const c=document.getElementById('settingsBox')?.firstElementChild;if(c)c.scrollTop=a.top}
+  const _te=toggleEdit;toggleEdit=function(){const r=_te.apply(this,arguments);if(away?.edit&&!awayBusy())comeBack();return r};
+  const _go=go;go=function(){const on=()=>document.querySelector('.panel.on')?.id,p0=on(),r=_go.apply(this,arguments);if(away&&on()!==p0){dropAway();document.querySelector('#settingsBox.away')?.remove()}return r}; // he moved on to another screen
   const lsAll=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k)o[k]=localStorage.getItem(k)}}catch(e){}return o};
   // the chat model/cap and the phone's notification choices are ordinary settings, so ביטול covers them; sign-in, keys and sync state stay
   const SKIP=k=>!/^ozi_native_(cfg|notif)$/.test(k)&&/^ozi_db_|^ozi_dev$|^ozi_drive_sync|^ozi_native|^ozi_web_/.test(k);
@@ -13043,14 +13060,13 @@ setInterval(oziMorningCheck,10*60*1000);
     const pr=oziProfile(),inApp=(()=>{try{return localStorage.getItem('ozi_native')!=null||!!window.OZI_NATIVE}catch(e){return false}})();
 
     part('general',()=>{
-      const g=S.group(page.general);const nm=$('#setName');nm.placeholder='השם שלך';g.append(S.input('שם',nm),S.pick('מסך פתיחה',$('#setStart')));
+      const g=S.group(page.general);const nm=$('#setName');nm.placeholder='השם שלך';const ab=el('div','st-t'),ta=$('#oziAbout');ta.rows=4;ta.removeAttribute('style');ab.append(lab('מה OZI צריך לדעת עליך'),ta);g.append(S.input('שם',nm),ab,S.pick('מסך פתיחה',$('#setStart')));
       const l=S.group(page.general,'מראה במכשיר הזה');const th=$('#setTheme'),fs=$('#setFs');const cur=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
       l.append(S.seg('ערכת צבעים',[['','בהירה'],['dark','כהה']],cur('ozi_theme')==='dark'?'dark':'',v=>th.querySelector(`[data-t="${v}"]`).click()),
         S.seg('גודל טקסט',[['','רגיל'],['l','גדול'],['xl','ענק']],cur('ozi_fs'),v=>fs.querySelector(`[data-fs="${v}"]`).click()));
-      const p=S.group(page.general,'מיקום ואורח חיים');let pl=null;try{pl=lsGetM('ozi_place',null)}catch(e){}
-      const z=tzeitFor(new Date());
-      p.append(S.row('מיקום',(pl?'לפי המכשיר, עודכן '+new Date(pl.at).toLocaleDateString('he-IL'):'לפי אזור הזמן')+(jewishOn()&&z?` · צאת הכוכבים ${hhmm(z)}`:''),pl?S.btn('אפס',()=>resetPlace()):null,S.btn('עדכן',()=>usePhoneLocation())));
-      const jw=$('#setJewish');p.append(S.toggle('אורח חיים יהודי',jw,'תאריך עברי, שבת וחגים'));
+      const p=S.group(page.general,'זמן ומיקום');let pl=null;try{pl=lsGetM('ozi_place',null)}catch(e){}
+      p.append(S.row('מיקום',pl?'לפי המכשיר':'לפי אזור הזמן',pl?S.btn('אפס',()=>resetPlace()):null,S.btn('עדכן',()=>usePhoneLocation())));
+      const jw=$('#setJewish');p.append(S.toggle('אורח חיים יהודי',jw));
       const hs=[...hold.children].find(n=>n.querySelector?.('input[onchange*="toggleHolidayPreset"]'));
       if(hs){const boxes=()=>[...hs.querySelectorAll('input[type=checkbox]')],cnt=()=>boxes().filter(b=>b.checked).length;
         const f=S.fold('חגים שנתיים');const upd=()=>f.val(cnt()+' מתוך '+boxes().length);upd();
@@ -13058,53 +13074,46 @@ setInterval(oziMorningCheck,10*60*1000);
         hs.style.cssText='display:block;margin:0';f.body.appendChild(hs);f.style.display=jw.checked?'':'none';p.append(f);
         hs.addEventListener('change',()=>setTimeout(upd,0));
         jw.addEventListener('change',()=>{hs.style.display='block';f.style.display=jw.checked?'':'none';
-          if(jw.checked&&!cnt()){boxes().forEach(cb=>{cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))});upd();showToast('החגים נוספו כפרויקטים שנתיים',null)}})}
-      S.sub('general',[pr.name,cur('ozi_theme')==='dark'?'ערכה כהה':'ערכה בהירה',jw.checked?'אורח חיים יהודי':''].filter(Boolean).join(' · '))});
+          if(jw.checked&&!cnt()){boxes().forEach(cb=>{cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))});upd();showToast('החגים נוספו כפרויקטים שנתיים',null)}})}});
 
     part('domains',()=>{
-      const g=S.group(page.domains,'סדר העדיפויות','בין משימות דחופות באותה מידה, OZI יציע קודם מהתחום הגבוה יותר.');g.append($('#ordSet'));
-      g.append(S.act('עריכת תחומים',()=>{document.getElementById('settingsBox').remove();go('dash');if(!editMode)toggleEdit()}));
-      const v=S.group(page.domains,'יעדים');const gb=$('#goalSet button');v.append(S.act('תמונת ההצלחה שלי',()=>gb.click(),''));
+      const g=S.group(page.domains,'סדר עדיפויות בין התחומים');g.append($('#ordSet'));
+      g.append(S.act('עריכת תחומים',()=>{const pn=document.querySelector('.panel.on'),from={panel:pn?.id.replace(/^panel-/,''),y:pn?.scrollTop||0};go('dash');leave(from);if(!editMode)toggleEdit()}));
+      const v=S.group(page.domains,'יעדים');const gb=$('#goalSet button');v.append(S.act('תמונת ההצלחה שלי',()=>{showLifePlan();leave()},''));
       const m=S.group(page.domains,'תמהיל המשימות הרצוי');const R=$('#mxR'),rv=el('span','');rv.append(R,'%');R.style.fontWeight='600';
-      m.append(S.input('דחופות',$('#mxU'),'%'),S.input('חשובות',$('#mxI'),'%'),S.row('רגילות','',rv));
-      S.sub('domains',domains.filter(d=>d.id!=='wishlist').length+' תחומים, סדר עדיפויות ותמהיל משימות')});
+      m.append(S.input('דחופות',$('#mxU'),'%'),S.input('חשובות',$('#mxI'),'%'),S.row('רגילות','',rv));});
 
     part('remind',()=>{
-      const top=S.group(page.remind);top.append(S.slot('phone'));
+      const where=inApp?'':' (באפליקציה בטלפון)',top=S.group(page.remind);top.append(S.slot('phone'));
       const AL=(id)=>{const s=$(id);[...s.options].forEach(o=>{if(o.value==='none')o.text='ללא'});return s};
-      const r=S.group(page.remind,'שגרות');r.append(S.pick('סוג ההתראה',AL('#alDefR')),S.slot('when-routine'));
-      const t=S.group(page.remind,'משימות','אפשר לבחור אחרת לכל פריט בטופס שלו.'+(jewishOn()?' בשבת ובחג שעון מעורר הופך לצליל אחד.':''));t.append(S.pick('סוג ההתראה',AL('#alDef')),S.slot('when-task'));
+      const r=S.group(page.remind,'שגרות'+where);r.append(S.pick('סוג ההתראה',AL('#alDefR')),S.slot('when-routine'));
+      const t=S.group(page.remind,'משימות'+where);t.append(S.pick('סוג ההתראה',AL('#alDef')),S.slot('when-task'));
       const s=S.group(page.remind,'צלילים');const pv=(sel,n)=>{const b=S.btn('',()=>oziPlaySound(sel.value,n));b.classList.add('ico');b.innerHTML=play;b.setAttribute('aria-label','השמע');return b};
-      const a=$('#alSndA'),b=$('#alSndR');s.append(S.pick('שעון מעורר',a,'',pv(a,2)),S.pick('תזכורת',b,'',pv(b,1)),S.pick('נודניק',$('#alSnz')));
+      const a=$('#alSndA'),b=$('#alSndR');s.append(S.pick('שעון מעורר',a,pv(a,2)),S.pick('תזכורת',b,pv(b,1)),S.pick('נודניק',$('#alSnz')));
+      const m=S.group(page.remind,'דוח בוקר');m.append(S.toggle('סקירת היום בפתיחה הראשונה',$('#setMorning')),S.pick('החל מהשעה',$('#setMorningFrom')),S.slot('morning'));
       const o=S.group(page.remind,'נוספות');o.append(S.slot('daily'),S.pick('תזכורת להגשים חלום',$('.oz-dn select')));
       const f=S.fold('תזכורות של Google Calendar','',true);const c=S.group(page.remind);c.append(f);
       hold.querySelectorAll('.rem-sel').forEach(x=>f.body.append(S.pick(REM_KINDS.find(k=>k[0]===x.dataset.k)?.[1]||'',x)));
-      const rs=$('.rem-st');if(rs){rs.style.cssText='';rs.className='rem-st st-n';rs.textContent='נשלחות מאפליקציית היומן, בנוסף להתראות של OZI. כדי לא לקבל פעמיים, בחר "בלי תזכורת".';f.body.append(rs)}
-      c.append(S.slot('trouble'));
-      if(!inApp)page.remind.prepend(S.note('ההתראות של OZI עצמו פועלות באפליקציה בטלפון.'));
-      const nm=v=>({alarm:'שעון מעורר',reminder:'תזכורת',none:'ללא'})[v];S.sub('remind',`שגרות: ${nm($2('#alDefR').value)} · משימות: ${nm($2('#alDef').value)}`)});
+      const rs=$('.rem-st');if(rs){rs.style.cssText='';rs.className='rem-st st-n';rs.textContent='';f.body.append(rs)}
+      c.append(S.slot('trouble'));});
 
     part('chat',()=>{
       page.chat.append(S.slot('claude'));
-      const k=S.group(page.chat,'היכרות');const ab=el('div','st-t'),ta=$('#oziAbout');ta.rows=4;ta.removeAttribute('style');ab.append(lab('מה OZI צריך לדעת עליך'),ta);k.append(ab);
-      const m=S.group(page.chat,'דוח בוקר');m.append(S.toggle('סקירת היום בפתיחה הראשונה',$('#setMorning')),S.pick('החל מהשעה',$('#setMorningFrom')));
       const v=S.group(page.chat,'קול');v.append(S.pick('הקול של OZI',$('#setVoice')),S.pick('קצב דיבור',$('#setRate')),S.act('השמע דוגמה',()=>$('#setVoiceTry').click()));
       const no=$('#setVoiceNo');if(no){no.className='st-n';no.style.cssText='display:none';v.append(no)}
       const pn=$('.oz-pron'),em=$('.oz-emo');if(pn){let n=0;try{n=Object.keys(oziPron()).length}catch(e){}const f=S.fold('הגיית מילים',n?String(n):'');f.body.append(pn);v.append(f)}
-      if(em){const f=S.fold('קיצורי אימוג\'י');f.body.append(em);v.append(f)}
-      S.sub('chat','קול, דוח בוקר ומה OZI יודע עליך')});
+      if(em){const f=S.fold('קיצורי אימוג\'י');f.body.append(em);v.append(f)}});
 
     part('account',()=>{
       const g=S.group(page.account,'Google');g.append(S.slot('google'));
       const n=Object.keys(typeof calLinks!=='undefined'?calLinks:{}).length;
-      g.append(S.act('Google Calendar',()=>window.open('https://calendar.google.com/calendar/r/day','_blank','noopener'),n?n+' פריטים מסונכרנים':'עוד לא סונכרן'),S.toggle('משימות מהמייל',$('#setAutoMail'),'OZI מציע משימות ממיילים חדשים'));
+      g.append(S.act('Google Calendar',()=>window.open('https://calendar.google.com/calendar/r/day','_blank','noopener'),n?n+' פריטים':'עוד לא סונכרן'),S.toggle('הצעת משימות ממיילים חדשים',$('#setAutoMail')));
       const f=S.group(page.account,'קבצים');const di=$('#driveFolderIn'),d=S.fold('תיקיית Drive',oziLinks().driveFolder?'מוגדרת':'לא מוגדרת');
       d.id='setDrive';const dr=el('div');dr.style.cssText='display:flex;gap:8px;align-items:center';dr.append(di,S.btn('שמור',()=>{saveDriveFolder();d.val(oziLinks().driveFolder?'מוגדרת':'לא מוגדרת')}));if(oziLinks().driveFolder)dr.append(S.btn('פתח',()=>openOziFolder()));d.body.append(dr);
-      const pl=$('#planList'),np=pl.parentNode.querySelector('details'),q=S.fold('תכניות שמתעדכנות ביומן',oziPlans().length?String(oziPlans().length):'');q.body.append(S.note('גיליון Google עם עמודת תאריך, למשל תכנית אימונים, שמעדכן שגרה ביומן.'),pl,np);q.body.firstChild.style.padding='0 0 8px';f.append(d,q);
+      const pl=$('#planList'),np=pl.parentNode.querySelector('details'),q=S.fold('שגרות לפי גיליון Google',oziPlans().length?String(oziPlans().length):'');q.body.append(pl,np);f.append(d,q);
       const sh=$('a[href*="docs.google.com/spreadsheets"]:not(#planList a)');if(sh&&OZI_SHEET){const r=sh.closest('div[style*="border-top"]')||sh.parentNode;r.style.padding='10px 14px';f.append(r)}
       const b=S.group(page.account,'גיבוי');b.append(S.act('ייצוא לאקסל',()=>oziExportXlsx()),S.act('שמירת קובץ גיבוי',()=>exportData()),S.act('שחזור מקובץ גיבוי',()=>document.getElementById('setImport').click()));
-      page.account.append(S.slot('app'));
-      S.sub('account','Google, קבצים וגיבוי')});
+      page.account.append(S.slot('app'));});
 
     extra.forEach(([k,n])=>{let g=page[k].querySelector('.st-more');if(!g){g=S.group(page[k],'עוד');g.classList.add('st-more')}const w=el('div','st-t');w.append(n);g.append(w)});
     // a row group with only empty places (outside the installed app) does not show
@@ -13124,7 +13133,7 @@ setInterval(oziMorningCheck,10*60*1000);
     [...card.querySelectorAll('.set-sec')].forEach(sec=>{const t=(sec.querySelector('.set-h')?.textContent||'עוד').trim().slice(0,30),k='x'+Math.random().toString(36).slice(2,7),body=mkPage(root,k,t);
       [...(sec.querySelector('.set-b')?.children||sec.children)].forEach(n=>{if(!n.classList?.contains('set-h'))body.appendChild(n)});sec.remove();mkRow(root.querySelector('.sp-list .st-c'),k,t)})}
   // a redraw while a page is open (location updated, a plan removed) comes back to that page, at the same place, and ביטול still covers the whole visit
-  const _ss=showSettings;showSettings=function(){const b0=document.getElementById('settingsBox'),keep=b0&&curPage&&b0.classList.contains('sp-in')?{k:curPage,top:b0.firstElementChild.scrollTop}:null;
+  const _ss=showSettings;showSettings=function(){dropAway();const b0=document.getElementById('settingsBox'),keep=b0&&curPage&&b0.classList.contains('sp-in')?{k:curPage,top:b0.firstElementChild.scrollTop}:null;
     if(!keep){curPage=null;snap=null}else setOpen=null;
     const r=_ss.apply(this,arguments);try{build()}catch(e){try{oziLogErr('settings',e)}catch(_){}}
     if(keep){openPage(keep.k,true);const c=document.getElementById('settingsBox')?.firstElementChild;if(c)c.scrollTop=keep.top}
@@ -13235,7 +13244,8 @@ setInterval(oziMorningCheck,10*60*1000);
   // skipped occurrences: the routine is not on that day
   const _rfd=routinesForDay;routinesForDay=function(base){const l=_rfd.apply(this,arguments);try{const d=ymd(base||new Date());return l.filter(t=>!(t&&t.calSkip&&t.calSkip[d]))}catch(e){return l}};
   let busy=false,last=0;const asked=new Set();
-  const run=async(force)=>{if(busy||typeof oziMcp==='undefined'||!oziMcp)return;if(!force&&Date.now()-last<55*60e3)return;busy=true;last=Date.now();
+  const run=async(force)=>{if(busy||typeof oziMcp==='undefined'||!oziMcp)return;if(!force&&Date.now()-last<55*60e3)return;busy=true;last=Date.now();try{await (window.oziDbFresh?window.oziDbFresh():0)}catch(e){} // v9.143.4
+
     try{const d0=td(),d1=addDays(d0,8);let ch=false,linkCh=false;
       const rts=tasks.filter(t=>t.priority==='routine'&&t.routine?.time&&!t.routine.dynamic&&calLinks['r'+t.id]?.eventId);
       rts.forEach(t=>{if(t.calSkip){Object.keys(t.calSkip).forEach(k=>{if(k<d0){delete t.calSkip[k];ch=true}});if(!Object.keys(t.calSkip).length)delete t.calSkip}});
@@ -13327,10 +13337,10 @@ setInterval(oziMorningCheck,10*60*1000);
   const s=oziSample;const f=async function(...a){try{return await s.apply(this,a)}catch(e){if(e&&e.code==='rate_limited'){window._oziLimit={msg:String(e.message||''),at:Date.now()};try{oziLogErr('chat-limit',e.message||'rate_limited')}catch(x){}}throw e}};
   Object.assign(f,s);oziSample=f;})(0);
 window.oziLimitText=function(m){m=String(m||'');
-  if(/תקרה/.test(m))return m+'\nאפשר לראות כמה נוצל ולשנות את התקרה בהגדרות ← הצ\'אט והקול.';
+  if(/תקרה/.test(m))return m+'\nאפשר לראות כמה נוצל ולשנות את התקרה בהגדרות ← בינה מלאכותית.';
   if(/יתרה|credit|billing/i.test(m))return 'נגמרה היתרה בחשבון Claude שלך, לכן הצ\'אט לא עונה.\nאפשר להטעין יתרה ב־platform.claude.com ← Billing, ואז לנסות שוב.';
   if(/עמוס|429|529|overload/i.test(m))return 'Claude עמוס כרגע או שנשלחו הרבה בקשות בזמן קצר. זה זמני: נסה שוב בעוד דקה.';
-  if(window.OZI_NATIVE)return 'Claude דחה את הבקשה בגלל מגבלת שימוש'+(m?' ('+m+')':'')+'. נסה שוב בעוד דקה. אם זה חוזר, בדוק את התקרה בהגדרות ← הצ\'אט והקול.';
+  if(window.OZI_NATIVE)return 'Claude דחה את הבקשה בגלל מגבלת שימוש'+(m?' ('+m+')':'')+'. נסה שוב בעוד דקה. אם זה חוזר, בדוק את התקרה בהגדרות ← בינה מלאכותית.';
   return 'הגעת למגבלת השימוש של חשבון Claude שלך (לא של OZI). היא מתאפסת לבד אחרי כמה שעות. אפשר לראות מתי ב־claude.ai ← Settings ← Usage.'};
 (function(){const _am=addMsg;addMsg=function(txt,role,...r){
   if(role==='ai'&&typeof txt==='string'&&/הגעת למגבלת השימוש, נסה (שוב )?מאוחר יותר\./.test(txt)){const L=window._oziLimit;txt=txt.replace(/הגעת למגבלת השימוש, נסה (שוב )?מאוחר יותר\./,oziLimitText(L&&Date.now()-L.at<60000?L.msg:''))}
@@ -13502,6 +13512,40 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
       setProfile(FLAG,Date.now());
     }catch(e){try{oziLogErr('oneoff-gym',e)}catch(x){}}};
   (async()=>{try{await oziDbReady}catch(e){}setTimeout(run,50000)})();
+})();
+</script>
+<script>
+// ══ v9.143.3 (the user 2026-12-28: "מנחה" showed twice in the calendar). A device that opened with an old copy of the links made a second series for routines that already had one. Before OZI makes a routine series, it now looks for its own unlinked series with the same name, hour, length and rule, and links that one instead ══
+(function(){
+  const _cre=createRoutineEvent,p2=n=>String(n).padStart(2,'0');
+  createRoutineEvent=async function(t){
+    try{const rr=routineRule(t);if(rr&&t.routine&&t.routine.time){
+      const tm=t.routine.time.padStart(5,'0'),dur=+(t.routine.duration||30);
+      const linked=new Set(Object.values(calLinks).map(l=>l&&l.eventId).filter(Boolean));
+      const evs=pay(await gcall(GCAL,'list_events',{startTime:localIso(new Date()),endTime:localIso(new Date(Date.now()+40*864e5)),fullText:t.name,pageSize:250})).events||[];
+      const seen=new Set();
+      for(const e of evs){const sid=e.recurringEventId;if(!sid||seen.has(sid)||linked.has(sid))continue;seen.add(sid);
+        if(e.status==='cancelled'||String(e.summary||'').trim()!==t.name||!/^נוצר מ־OZI · שגרה/.test(String(e.description||''))||!e.start?.dateTime)continue;
+        const st=new Date(e.start.dateTime);if(p2(st.getHours())+':'+p2(st.getMinutes())!==tm)continue;
+        if(e.end?.dateTime&&Math.round((Date.parse(e.end.dateTime)-st.getTime())/6e4)!==dur)continue;
+        const q=pay(await gcall(GCAL,'get_event',{eventId:sid}));const m=q.event||q;
+        if(m.status==='cancelled'||!(m.recurrence||[]).includes(rr.rule))continue;
+        try{oziLogErr('cal-adopt-new',t.name+' '+sid)}catch(x){}return sid}
+    }}catch(e){try{oziLogErr('cal-adopt-new',e)}catch(x){}}
+    return _cre(t)};
+})();
+</script>
+<script>
+// ══ v9.143.3 one-time data change (the user 2026-12-28, not a feature; delete this block once done): "חדר כושר" and "נסיעה לריצה ארוכה" came back from a device with an old copy (fixed above in the sync: deletions are now read before tasks). Remove them again with their series. Installed app only ══
+(function(){
+  const FLAG='oneoffGym1228b';
+  const run=async()=>{if(typeof oziMcp==='undefined'||!oziMcp||/claude|anthropic/i.test(location.hostname)||oziProfile()[FLAG])return;
+    try{let ch=0;
+      for(const nm of ['חדר כושר','נסיעה לריצה ארוכה']){const t=tasks.find(x=>x.priority==='routine'&&x.name===nm);if(!t)continue;const lk=calLinks['r'+t.id];if(lk)lk.autoDelete=true;tasks.splice(tasks.indexOf(t),1);ch++}
+      if(ch){lsSet('cal_links',calLinks);save();try{rerenderCurrent()}catch(e){}try{oziLogErr('oneoff-gym2','removed '+ch)}catch(e){}}
+      setProfile(FLAG,Date.now());
+    }catch(e){try{oziLogErr('oneoff-gym2',e)}catch(x){}}};
+  (async()=>{try{await oziDbReady}catch(e){}setTimeout(run,55000)})();
 })();
 </script>
 <script>
