@@ -4469,10 +4469,12 @@ const MERGE_KEYS=['tasks','projects'];
 DB_KEYS.push('ozi_tdel');
 const _jx=o=>{const {mt,...r}=o||{};return JSON.stringify(r)};
 let dbBooted=false; // v9.103: nothing is stamped before the first cloud sync, so stale or seed data on a device can't win over the cloud
+// v9.144.2 (the user: marked "done" from a reminder, and it was not marked): except what the user does by hand. OZI opened by a reminder is not synced yet, and the unstamped mark was replaced by the cloud's older copy
+const oziByHand=()=>{try{return Date.now()<(window.oziHandUntil||0)||!!navigator.userActivation?.isActive}catch(e){return false}};
 function oziStamp(k,prevRaw,v){
   try{const nw=JSON.parse(v);if(!Array.isArray(nw))return v;let pv=[];try{pv=JSON.parse(prevRaw||'[]')||[]}catch(e){}
     const pm=new Map(pv.map(o=>[String(o.id),o])),now=Date.now(),mem=k==='tasks'?(typeof tasks!=='undefined'?tasks:null):(typeof projects!=='undefined'?projects:null);
-    nw.forEach(o=>{const q=pm.get(String(o.id));if(!dbBooted){if(q&&q.mt)o.mt=q.mt;else if(!q&&pv.length)o.mt=now;else delete o.mt}else if(q&&_jx(q)===_jx(o)){if(q.mt)o.mt=q.mt}else{o.mt=now;const m=mem&&mem.find(x=>String(x.id)===String(o.id));if(m)m.mt=now}});
+    nw.forEach(o=>{const q=pm.get(String(o.id));if(!dbBooted&&!(q&&_jx(q)!==_jx(o)&&oziByHand())){if(q&&q.mt)o.mt=q.mt;else if(!q&&pv.length)o.mt=now;else delete o.mt}else if(q&&_jx(q)===_jx(o)){if(q.mt)o.mt=q.mt}else{o.mt=now;const m=mem&&mem.find(x=>String(x.id)===String(o.id));if(m)m.mt=now}});
     const ids=new Set(nw.map(o=>String(o.id))),gone=[...pm.keys()].filter(id=>!ids.has(id));
     if(gone.length&&dbBooted){let td={};try{td=JSON.parse(localStorage.getItem('ozi_tdel')||'{}')}catch(e){}gone.forEach(id=>{td[k+':'+id]=now});
       const old=now-60*864e5;Object.keys(td).forEach(x=>{if(td[x]<old)delete td[x]});localStorage.setItem('ozi_tdel',JSON.stringify(td))}
@@ -6371,7 +6373,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.144.1';
+const OZI_VER='9.144.2';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -13553,6 +13555,9 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
   const finish=id=>{document.getElementById('ms-r'+id)?.remove();const box=document.getElementById('missBox');if(box&&!box.querySelector('[id^="ms-"]'))box.remove()};
   window.missAct=function(k,id,act){
     const t=tasks.find(x=>x.id===id);
+    // v9.144.2: "done" is the same as ✓ on Today. It only put the routine to sleep before, so one moved within the day (logged "moved") still looked open
+    if(k!=='t'&&t&&act==='done'&&t.priority==='routine'&&t.routine?.time&&typeof oziRt==='function'&&typeof oziRtState==='function'){
+      t.missDay=tdy();finish(id);if(oziRtState(t)!=='ok')oziRt(id,'done');else save();return}
     if(k==='t'||!t||act==='done'||act==='later'||!t.routine?.time||typeof oziRtMoveOnce!=='function')return _ma.apply(this,arguments);
     const v=target(t,act);if(!v||!/T\d\d:\d\d/.test(v))return _ma.apply(this,arguments);
     const today=tdy(),from=(t.moveTo&&t.moveTo.from)||today,day=dPart(v);
