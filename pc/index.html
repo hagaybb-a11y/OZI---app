@@ -6373,7 +6373,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.144.2';
+const OZI_VER='9.144.3';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -13812,6 +13812,18 @@ window.oziDueCmp=(a,b)=>{const x=a&&a.dueDate?String(a.dueDate):'',y=b&&b.dueDat
     })}
   let q=false;const mo=new MutationObserver(()=>{if(q)return;q=true;requestAnimationFrame(()=>{q=false;try{deco()}catch(e){}})});
   const start=()=>{const p=document.getElementById('panel-dash');if(p){mo.observe(p,{childList:true,subtree:true});deco()}else setTimeout(start,500)};start();
+})();
+</script>
+<script>
+// ══ v9.144.3 (the user 2026-12-28: "a routine whose time has passed, that I didn't postpone, gets a line even if I didn't mark it; it shows which routine is next"). Today: a routine is struck through once its end time passed (a routine moved to today counts by its new hour), or once it is marked done or not done. Its buttons stay, so it can still be marked afterwards. A routine moved away is not struck ══
+(function(){
+  const st=document.createElement('style');st.textContent='.task-item.rt-past .task-name.task-name{text-decoration:line-through!important;color:var(--muted)}';document.head.appendChild(st);
+  const endMin=t=>{const d=ymd(new Date());const tm=t.moveTo&&dPart(t.moveTo.to)===d?tPart(t.moveTo.to):(t.routine&&t.routine.time)||'';const m=String(tm).match(/^(\d{1,2}):(\d{2})/);if(!m)return null;return +m[1]*60+(+m[2])+(+(t.routine&&t.routine.duration)||30)};
+  const past=t=>{try{const s=typeof oziRtState==='function'?oziRtState(t):'';if(s==='mv')return false;if(s==='ok'||s==='no')return true;const e=endMin(t);if(e==null)return false;const n=new Date();return n.getHours()*60+n.getMinutes()>=e}catch(e){return false}};
+  const _tr=todayRow;todayRow=function(t,o={}){let h=_tr(t,o);if(o&&o.routine&&t&&t.priority==='routine'&&past(t))h=h.replace(/class="task-item ([^"]*)"/,'class="task-item $1 rt-past"');return h};
+  // the line appears by itself when a routine's time ends while Today is open
+  let sig='';setInterval(()=>{try{const p=document.getElementById('panel-today');if(!p||!p.classList.contains('on')||document.querySelector('.modal-overlay.open,#mvSheet,#settingsBox'))return;
+    const s=routinesForDay(new Date()).filter(past).map(t=>t.id).join(',');if(sig&&s!==sig)renderToday();sig=s}catch(e){}},60000);
 })();
 </script>
 
