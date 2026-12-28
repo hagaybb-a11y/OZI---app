@@ -1611,7 +1611,7 @@ function showNowPopup() {
       const dom = domains.find(d=>d.id===t.domain);
       const [h,m] = t.routine.time.split(':').map(Number);
       const inMin = (h*60+m) - totalMin;
-      const isDone = !!t.sleepUntil && new Date(t.sleepUntil) > now;
+      const isDone = oziDoneShown(t);
       html += `<div style="background:var(--s2);border:1px solid var(--border);border-right:3px solid ${dom?.color||'#888'};border-radius:12px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:10px">
         <div style="text-align:center;flex-shrink:0">
           <div style="font-size:var(--f12);font-weight:700;color:${dom?.color}">${t.routine.time}</div>
@@ -1837,7 +1837,7 @@ function renderRoutines() {
           <div style="font-size:var(--f11);font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">${dom?.name}</div>
         </div>`;
       dRoutines.forEach(t=>{
-        const isDone = !!t.sleepUntil && new Date(t.sleepUntil) > now;
+        const isDone = oziDoneShown(t);
         const freq = freqLabels[t.routine.freq]||'';
         html += `<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-top:1px solid var(--border)" onclick="openEditTask(${t.id})">
           <div style="font-size:var(--f12);font-weight:600;color:var(--muted);flex-shrink:0;width:36px;text-align:center">${t.routine.time}</div>
@@ -3291,7 +3291,7 @@ function renderDash() {
             const at = a.routine?.time||'99:99', bt = b.routine?.time||'99:99';
             return at.localeCompare(bt);
           }
-          return PRIO.indexOf(a.priority)-PRIO.indexOf(b.priority);
+          return PRIO.indexOf(a.priority)-PRIO.indexOf(b.priority)||(window.oziDueCmp?oziDueCmp(a,b):0);
         });
       const subProjects = projects.filter(p=>p.domain===dom.id&&p.subcat===sub&&!p.done);
       const isProjectSubcat = sub.includes('פרויקט');
@@ -3328,7 +3328,7 @@ function renderDash() {
         const freqLabels2 = {daily:'יומי', weekly:'שבועי', biweekly:'דו-שבועי', triweekly:'כל 3 שבועות', monthly:'חודשי', biannual:'חצי שנתי', yearly:'שנתי', annual:'כל שנה'};
         if(isRoutineSubcat && subTasks.length > 0) {
           subTasks.forEach(t => {
-            let isDone = !!t.sleepUntil && new Date(t.sleepUntil) > new Date();
+            let isDone = oziDoneShown(t);
             let timeStr = t.routine?.time || '';
             const freq = freqLabels2[t.routine?.freq]||'';
             // v9.110: today's state on the Domains list: not today = faded; time passed and not marked = orange hour
@@ -3360,7 +3360,7 @@ function renderDash() {
           const PRIO = ['yellow','urgent','important','low',''];
           subProjects.forEach(p => {
             const pTasksAll = tasks.filter(t=>t.projectId===p.id);
-            const pTasksOpen = pTasksAll.filter(t=>!t.done).sort((a,b)=>PRIO.indexOf(a.priority)-PRIO.indexOf(b.priority));
+            const pTasksOpen = pTasksAll.filter(t=>!t.done).sort((a,b)=>PRIO.indexOf(a.priority)-PRIO.indexOf(b.priority)||(window.oziDueCmp?oziDueCmp(a,b):0));
             const pDone = pTasksAll.filter(t=>t.done).length;
             const pTotal = pTasksAll.length;
             const pct = pTotal ? Math.round(pDone/pTotal*100) : 0;
@@ -4243,7 +4243,7 @@ function openProjectDetail(pid) {
   const pTasks = tasks.filter(t=>t.projectId===pid && !t.done);
   const doneTasks = tasks.filter(t=>t.projectId===pid && t.done);
   const PORDER = ['urgent','yellow','important','project','low',''];
-  const sorted = [...pTasks].sort((a,b)=>PORDER.indexOf(a.priority)-PORDER.indexOf(b.priority));
+  const sorted = [...pTasks].sort((a,b)=>PORDER.indexOf(a.priority)-PORDER.indexOf(b.priority)||(window.oziDueCmp?oziDueCmp(a,b):0));
 
   let html = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
     <div>
@@ -5024,7 +5024,7 @@ const dPart=s=>String(s||'').slice(0,10), tPart=s=>/T\d\d:\d\d/.test(String(s||'
 const colorFor=t=>t.priority==='routine'?CAL_COLORS.routine:t.priority==='urgent'?CAL_COLORS.urgent:t.projectId?CAL_COLORS.project:CAL_COLORS.task; // v9.132.2: urgent is always red, even inside a project
 function taskTimes(due,mins){const d=dPart(due),tm=tPart(due);return tm?{allDay:false,startTime:d+'T'+tm+':00',endTime:addMin(d,tm,mins||60)}:{allDay:true,startTime:d+'T00:00:00',endTime:nextDay(d)+'T00:00:00'}}
 const calEligible=t=>t&&t.dueDate&&!t.done&&t.priority!=='routine';
-const calSig=t=>t.dueDate+'|'+t.name+'|'+colorFor(t);
+const calSig=t=>t.dueDate+'|'+t.name+'|'+colorFor(t)+(t.dur?'|'+t.dur:''); // v9.141: + the task's own length
 const DOW=['SU','MO','TU','WE','TH','FR','SA'];
 // first date (from today) on which the rule really occurs, so the series has no stray first instance
 function firstDay(test){const d=new Date();d.setHours(12,0,0,0);for(let i=0;i<400;i++){if(test(d))return ymd(d);d.setDate(d.getDate()+1)}return ymd(new Date())}
@@ -5055,11 +5055,11 @@ async function runCalSync(){
     // tasks with a date (or date + time), projects included
     const creates=tasks.filter(t=>calEligible(t)&&!calLinks[t.id]);
     if(creates.length>5&&!(await uiConfirm(`ליצור ${creates.length} אירועים ביומן Google עבור משימות עם תאריך?`))){creates.forEach(t=>calLinks[t.id]={eventId:null,sig:calSig(t)});lsSet('cal_links',calLinks)}
-    else for(const t of creates){
-      const p=pay(await gcall(GCAL,'create_event',{summary:t.name,...taskTimes(t.dueDate),colorId:colorFor(t),description:`נוצר מ־OZI · ${domName(t.domain)}${t.notes?' · '+t.notes:''}`,availability:'AVAILABILITY_FREE',notificationLevel:'NONE'}));
+    else for(const t of creates){try{ // v9.141.2: one failing task no longer stops the sync of all the others
+      const p=pay(await gcall(GCAL,'create_event',{summary:t.name,...taskTimes(t.dueDate,t.dur),colorId:colorFor(t),description:`נוצר מ־OZI · ${domName(t.domain)}${t.notes?' · '+t.notes:''}`,availability:'AVAILABILITY_FREE',notificationLevel:'NONE'}));
       calLinks[t.id]={eventId:p.id||p.event?.id||null,sig:calSig(t)};lsSet('cal_links',calLinks);
-    }
-    for(const [tid,link] of Object.entries(calLinks)){
+    }catch(e){try{oziLogErr('cal-task-create',t.name+' '+t.dueDate+': '+(e&&e.message||e))}catch(x){}}}
+    for(const [tid,link] of Object.entries(calLinks)){try{
       if(tid.startsWith('r')||tid.startsWith('q'))continue;
       const t=tasks.find(x=>x.id===+tid);
       if(!link.eventId){if(!t||!t.dueDate){delete calLinks[tid]}continue}
@@ -5071,10 +5071,14 @@ async function runCalSync(){
         delete calLinks[tid];continue;
       }
       if(link.doneMarked||link.sig!==calSig(t)){
-        await gcall(GCAL,'update_event',{eventId:link.eventId,summary:t.name,...taskTimes(t.dueDate),colorId:colorFor(t),notificationLevel:'NONE'});
+        await gcall(GCAL,'update_event',{eventId:link.eventId,summary:t.name,...taskTimes(t.dueDate,t.dur),colorId:colorFor(t),notificationLevel:'NONE'});
         link.sig=calSig(t);link.doneMarked=false;
       }
-    }
+    }catch(e){ // v9.141.2 (the user: a task moved from a whole day to 20:30 never reached the calendar, "Invalid start time", and that error stopped the whole sync)
+      const msg=String(e&&e.message||e);const t=tasks.find(x=>x.id===+tid);try{oziLogErr('cal-task-update',(t?t.name+' '+t.dueDate:tid)+': '+msg)}catch(x){}
+      if(t&&calEligible(t)&&/invalid (start|end)/i.test(msg)){ // whole day <-> hour can't be changed in place: the task's own event is replaced
+        try{await gcall(GCAL,'delete_event',{eventId:link.eventId,notificationLevel:'NONE'})}catch(x){}delete calLinks[tid];calDirty=true}
+      else if(/404|not ?found|deleted|gone|410/i.test(msg)){if(t&&calEligible(t))delete calLinks[tid];calDirty=true}}}
     lsSet('cal_links',calLinks);
     // routines as fixed recurring events
     const routines=tasks.filter(t=>t.priority==='routine'&&routineRule(t));
@@ -5211,7 +5215,7 @@ async function openAddEvent(){
   const title=await uiPrompt('שם האירוע:');if(!title||!title.trim())return;
   const time=(await uiPrompt('שעה (למשל 09:30). השאר ריק לאירוע של יום שלם:'))||'';
   if(time.trim()&&!validTime(time.trim())){await uiAlert('השעה לא תקינה. כתוב למשל 09:30');return}
-  let duration=60;if(time.trim()){const d=await uiPrompt('כמה דקות? (ברירת מחדל 60)');if(d&&+d>0)duration=+d}
+  let duration=60;if(time.trim()){const d=((await uiPrompt('עד איזו שעה? (למשל 10:30. ריק = שעה אחת)'))||'').trim();if(validTime(d)){const a=padTime(time.trim()).split(':').map(Number),b=padTime(d).split(':').map(Number);duration=oziEndSpan(a[0]*60+a[1],b[0]*60+b[1])}else if(+d>0)duration=+d}
   try{await createGcalEvent({title:title.trim(),day,time:time.trim(),duration});showToast('✅ נוסף ליומן Google',null)}catch(e){showToast('⚠️ '+mcpErrText(e).replace('Google Sheets',GCAL),null)}
 }
 async function editGcalEvent(day,id){
@@ -5220,8 +5224,14 @@ async function editGcalEvent(day,id){
   const time=await uiDialog('שעה (ריק = יום שלם):',{input:true,value:ev.allDay?'':ev.time});if(time===null)return;
   if(time.trim()&&!validTime(time.trim())){await uiAlert('השעה לא תקינה. כתוב למשל 09:30');return}
   const upd={eventId:id,summary:title.trim()||ev.title,notificationLevel:'NONE'};
-  if(time.trim()!==(ev.allDay?'':ev.time)){
-    if(time.trim()){const t=padTime(time.trim());let dur=60;if(!ev.allDay&&ev.end){const [a,b]=[ev.time,ev.end].map(x=>+x.slice(0,2)*60+ +x.slice(3,5));if(b>a)dur=b-a}
+  // v9.141: a timed event also asks "עד איזו שעה"
+  let endIn=null;if(time.trim()){const t0=padTime(time.trim());let d0=60;if(!ev.allDay&&ev.end){const [a,b]=[ev.time,ev.end].map(x=>+x.slice(0,2)*60+ +x.slice(3,5));d0=oziEndSpan(a,b)}
+    const [h,m]=t0.split(':').map(Number);const defEnd=String(Math.floor((h*60+m+d0)%1440/60)).padStart(2,'0')+':'+String((h*60+m+d0)%60).padStart(2,'0');
+    endIn=await uiDialog('עד איזו שעה:',{input:true,value:defEnd});if(endIn===null)return;endIn=endIn.trim();if(endIn&&!validTime(endIn)){await uiAlert('השעה לא תקינה. כתוב למשל 10:30');return}
+    if(endIn===defEnd&&time.trim()===(ev.allDay?'':ev.time))endIn=null}
+  if(time.trim()!==(ev.allDay?'':ev.time)||endIn){
+    if(time.trim()){const t=padTime(time.trim());let dur=60;if(!ev.allDay&&ev.end){const [a,b]=[ev.time,ev.end].map(x=>+x.slice(0,2)*60+ +x.slice(3,5));dur=oziEndSpan(a,b)}
+      if(endIn){const [a,b]=[t,padTime(endIn)].map(x=>+x.slice(0,2)*60+ +x.slice(3,5));dur=oziEndSpan(a,b)}
       Object.assign(upd,{allDay:false,startTime:day+'T'+t+':00',endTime:addMin(day,t,dur)})}
     else Object.assign(upd,{allDay:true,startTime:day+'T00:00:00',endTime:nextDay(day)+'T00:00:00'});
   }
@@ -5251,6 +5261,7 @@ async function pullLinkedEvents(force){
       if(t.done)continue;
       if(date&&date!==t.dueDate){t.dueDate=date;changed=true}
       if(title&&title!==t.name){t.name=title;changed=true}
+      if(tPart(t.dueDate)&&ev.start?.dateTime&&ev.end?.dateTime){const m=Math.round((Date.parse(ev.end.dateTime)-Date.parse(ev.start.dateTime))/60000);if(m>0&&m!==(+t.dur||60)){if(m===60)delete t.dur;else t.dur=m;changed=true}} // v9.141: the end changed in Google
       link.sig=calSig(t);
     }
     lsSet('cal_links',calLinks);
@@ -6268,9 +6279,11 @@ function setRoutineView(v){routineView=v;try{localStorage.setItem('ozi_routine_v
 toggleRoutineSlot=function(k){const b=document.getElementById('routine-slot-body-'+k);if(!b)return;const open=b.style.display==='none';b.style.display=open?'block':'none';open?routineOpen.add(String(k)):routineOpen.delete(String(k))};
 expandAllRoutines=function(){document.querySelectorAll('[id^="routine-slot-body-"]').forEach(el=>{el.style.display='block';routineOpen.add(el.id.slice(18))})};
 collapseAllRoutines=function(){document.querySelectorAll('[id^="routine-slot-body-"]').forEach(el=>el.style.display='none');routineOpen.clear()};
+// v9.141 (the user: why is a Friday routine struck through on Sunday?): a routine looks done (line + ✓) only on the day it was marked done. sleepUntil and the log stay as they are
+function oziDoneShown(t){try{if(!t||!t.sleepUntil||!(new Date(t.sleepUntil)>new Date()))return false;const d=ymd(new Date());if(t.routine&&!isReminderRoutine(t)){const lg=(t.rlog||{})[d];if(lg)return lg==='done';return !!(t.undoPrev&&t.undoPrev.day===d)}return true}catch(e){return false}}
 function routineRow(t,showDom){
   const now=new Date(),dom=domains.find(d=>d.id===t.domain),r=t.routine,rem=isReminderRoutine(t);
-  const isDone=!!t.sleepUntil&&new Date(t.sleepUntil)>now;
+  const isDone=oziDoneShown(t);
   const freq=gk0(t);
   const gk=rGroupKey(t);const days=(gk==='g_day'||gk==='g_week')&&rDaysOf(t).length<7&&!rem?(d=>d.length>=3&&d[d.length-1]-d[0]===d.length-1?R_DAYS[d[0]]+'–'+R_DAYS[d[d.length-1]]:d.map(x=>R_DAYS[x]).join(' '))(rDaysOf(t)):'';
   let left,sub;
@@ -6414,7 +6427,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.140.2';
+const OZI_VER='9.141.2';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -13358,7 +13371,7 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
         await gcall(GCAL,'update_event',{eventId:sid,description:claim+'\n'+desc,notificationLevel:'NONE'});
         await new Promise(r=>setTimeout(r,2500));
         const q2=pay(await gcall(GCAL,'get_event',{eventId:sid}));const s2=q2.event||q2;if(!String(s2.description||'').startsWith(claim))continue;
-        const st=s.start.dateTime,en=s.end?.dateTime;const time=String(st).slice(11,16);
+        const st=s.start.dateTime,en=s.end?.dateTime;const time=(d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'))(new Date(st)); // v9.141.2: local hour (the API may answer in UTC)
         const dur=en?Math.max(5,Math.round((Date.parse(en)-Date.parse(st))/60000)):30;
         const rr=(s.recurrence||[]).find(x=>/^RRULE:/.test(x))||'';const m=rr.match(/BYDAY=([A-Z,]+)/);
         const days=(m?m[1].split(',').map(x=>DOW.indexOf(x)).filter(x=>x>=0):[new Date(st).getDay()]).sort();
@@ -13374,6 +13387,14 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
       if(added||!seen||lk===IDS.length)setProfile(FLAG,Date.now()); // done, already done by another device, or nothing of this kind on this account
     }catch(e){try{oziLogErr('oneoff-rt',e)}catch(x){}}finally{busy=false}};
   (async()=>{try{await oziDbReady}catch(e){}setTimeout(run,30000)})();
+  // v9.141.2: 9.139.4 stored these routines' hour in UTC (two hours early in winter). Correct the hour from the series, and the link's signature with it, so the series itself is not rebuilt
+  const fix=async()=>{if(typeof oziMcp==='undefined'||!oziMcp||/claude|anthropic/i.test(location.hostname)||oziProfile().oneoffRt1227fix)return;let found=0,ch=0;
+    for(const sid of IDS){const k=Object.keys(calLinks).find(k=>k[0]==='r'&&calLinks[k]&&calLinks[k].eventId===sid);if(!k)continue;const t=tasks.find(x=>'r'+x.id===k);if(!t||!t.routine)continue;
+      try{const q=pay(await gcall(GCAL,'get_event',{eventId:sid}));const s=q.event||q;if(!s.start?.dateTime)continue;found++;const real=(d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'))(new Date(s.start.dateTime));
+        if(t.routine.time!==real){t.routine.time=real;calLinks[k].sig=routineSig(t);ch++}}catch(e){}}
+    if(ch){lsSet('cal_links',calLinks);save();try{rerenderCurrent()}catch(e){}try{oziLogErr('oneoff-rt-fix','fixed '+ch)}catch(e){}}
+    if(found===IDS.length)setProfile('oneoffRt1227fix',Date.now())};
+  (async()=>{try{await oziDbReady}catch(e){}setTimeout(fix,45000)})();
 })();
 </script>
 <script>
@@ -13419,7 +13440,7 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
 // ══ v9.139.3 (decided 2026-12-27, changeable): postponing a routine from the reminder card or the "הזמן עבר" popup moves that day's occurrence to the new time, like the → on Today, and creates no "השלמה" task. If the new day already has its own occurrence (e.g. a daily routine postponed to "מחר"), nothing is moved: today's occurrence is marked "לא בוצע", so there are never two copies ══
 (function(){
   const _ma=window.missAct;if(!_ma)return;
-  const tdy=()=>ymd(new Date());
+  const tdy=()=>ymd(new Date());const hm=(d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')); // v9.141.2: was missing, "בעוד שעה" failed
   const target=(t,act)=>{const today=tdy();
     if(act==='tomorrow')return addDays(today,1)+'T'+t.routine.time;
     if(act==='hour'){const d=new Date(Date.now()+60*60000);d.setMinutes(Math.ceil(d.getMinutes()/5)*5,0,0);return ymd(d)+'T'+hm(d)}
@@ -13610,6 +13631,80 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
     new MutationObserver(()=>{if(!isOpen('notepadOverlay'))for(const k in pos)delete pos[k]}).observe($('notepadOverlay'),{attributes:true,attributeFilter:['class']})}
 })();
 </script>
+<script>
+// ══ v9.141 (the user: a routine needs "from hour to hour", not only minutes; check where else). One control everywhere: an end time next to the duration, each updates the other, the duration stays the stored value, an end before the start = past midnight. Routine form: שעת סיום. Task with a date and hour: "עד שעה" (t.dur, default 60), sent to Google and read back when the event's end changes there. Google day view: add/edit ask "עד איזו שעה" ══
+(function(){
+  const $=id=>document.getElementById(id);
+  const toM=s=>{const m=/^(\d{1,2}):(\d{2})/.exec(s||'');return m?+m[1]*60+ +m[2]:null};
+  const toHM=n=>{n=((n%1440)+1440)%1440;return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
+  const span=(a,b)=>{const d=(b-a+1440)%1440;return d||1440};
+  window.oziEndSpan=span;
+  // ── routine form ──
+  const rt=$('routineTime'),rd=$('routineDuration');
+  if(rt&&rd){
+    rd.max='1440';
+    const row=rt.closest('.modal-field')?.parentElement;
+    const f=document.createElement('div');f.className='modal-field';f.style.flex='1';
+    f.innerHTML='<label class="modal-label">שעת סיום</label><input type="time" class="modal-input" id="routineEnd" style="direction:ltr">';
+    const durF=rd.closest('.modal-field');
+    if(row&&durF){row.insertBefore(f,durF);row.style.flexWrap='wrap';
+      [rt.closest('.modal-field'),f].forEach(x=>{x.style.flex='1 1 40%';x.style.minWidth='0'});
+      durF.style.flex='1 1 100%';const lb=durF.querySelector('.modal-label');if(lb)lb.textContent='משך (דקות)'}
+    const re=$('routineEnd');
+    const fromDur=()=>{const s=toM(rt.value),d=+rd.value||30;re.disabled=s==null;re.value=s==null?'':toHM(s+d)};
+    const fromEnd=()=>{const s=toM(rt.value),e=toM(re.value);if(s==null||e==null)return;rd.value=span(s,e);rd.dispatchEvent(new Event('change'))};
+    rt.addEventListener('input',fromDur);rt.addEventListener('change',fromDur);rd.addEventListener('input',fromDur);
+    re.addEventListener('input',fromEnd);re.addEventListener('change',fromEnd);
+    window.oziRoutineEndSync=fromDur;
+  }
+  // ── task with a date and an hour: "עד שעה" ──
+  const di=$('dueDateInput'),wrap=$('dueDateWrap');
+  let tdur=60,editId=null;
+  if(di&&wrap){
+    const r=document.createElement('div');r.id='dueEndRow';r.style.cssText='display:none;align-items:center;gap:8px;margin-top:8px';
+    r.innerHTML='<span style="font-size:var(--f13,13px);font-weight:700;white-space:nowrap">עד שעה</span><input type="time" id="dueEnd" class="modal-input" style="direction:ltr;flex:1;margin:0"><span id="dueEndDur" style="font-size:var(--f11,11px);color:var(--muted);white-space:nowrap"></span>';
+    wrap.appendChild(r);const de=$('dueEnd'),dd=$('dueEndDur');
+    const lbl=m=>m%60?(m>=60?Math.floor(m/60)+' ש׳ ':'')+(m%60)+' דק׳':(m/60===1?'שעה':m/60+' שעות');
+    const paint=()=>{const v=di.value||'',s=toM(v.slice(11,16));const on=/T\d\d:\d\d/.test(v)&&$('dueDateFields')?.style.display!=='none';
+      r.style.display=on?'flex':'none';if(!on)return;de.value=toHM(s+tdur);dd.textContent=lbl(tdur)};
+    de.addEventListener('change',()=>{const s=toM((di.value||'').slice(11,16)),e=toM(de.value);if(s==null||e==null)return;tdur=span(s,e);dd.textContent=lbl(tdur)});
+    de.addEventListener('input',()=>{const s=toM((di.value||'').slice(11,16)),e=toM(de.value);if(s==null||e==null)return;tdur=span(s,e);dd.textContent=lbl(tdur)});
+    di.addEventListener('change',paint);di.addEventListener('input',paint);
+    document.addEventListener('click',e=>{if(e.target.closest('#modalOverlay'))setTimeout(paint,0)},true);
+    window.oziDueEndPaint=paint;
+  }
+  // fill both when the form opens
+  const ov=$('modalOverlay');
+  if(ov)new MutationObserver(()=>{if(!ov.classList.contains('open'))return;
+    setTimeout(()=>{editId=typeof editingTask!=='undefined'?editingTask:null;const t=editId&&tasks.find(x=>x.id===editId);tdur=(t&&+t.dur)||60;
+      try{window.oziRoutineEndSync&&oziRoutineEndSync()}catch(e){}try{window.oziDueEndPaint&&oziDueEndPaint()}catch(e){}},30)}).observe(ov,{attributes:true,attributeFilter:['class']});
+  if(typeof saveTask==='function'){const _sv=saveTask;saveTask=function(...a){const id=editingTask,n=tasks.length,want=tdur;const r=_sv.apply(this,a);
+    try{const t=id?tasks.find(x=>x.id===id):(tasks.length>n?tasks[tasks.length-1]:null);
+      if(t&&t.priority!=='routine'){const timed=/T\d\d:\d\d/.test(t.dueDate||'');const nd=timed&&want!==60?want:undefined;
+        if((t.dur||undefined)!==nd){if(nd)t.dur=nd;else delete t.dur;save();try{scheduleCalSync()}catch(e){}}}}catch(e){}return r}}
+})();
+</script>
 </body></html>
+<script>
+// v9.141.1 (the user: an urgent task set to tomorrow 20:30 didn't rise to the top of מילואים → לעשות): every list sorted by urgency
+// now sorts by date and time inside each level (overdue first, then the nearest, then undated in their order),
+// and on the Domains screen a dated task row shows its date, so you can see why it is on top and that the date was saved.
+window.oziDueCmp=(a,b)=>{const x=a&&a.dueDate?String(a.dueDate):'',y=b&&b.dueDate?String(b.dueDate):'';if(!x&&!y)return 0;if(!x)return 1;if(!y)return -1;return x.localeCompare(y)};
+(function(){
+  const css=document.createElement('style');css.textContent='.dd-lbl{font-size:var(--f10);font-weight:600;color:var(--muted);margin-inline-start:6px;white-space:nowrap}.dd-lbl.late{color:var(--red)}';document.head.appendChild(css);
+  const lbl=due=>{const d=dPart(due),tm=tPart(due),td=ymd(new Date());const z=new Date();z.setDate(z.getDate()+1);const tmw=ymd(z);
+    const day=d<td?'באיחור':d===td?'היום':d===tmw?'מחר':(+d.slice(8,10))+'.'+(+d.slice(5,7));return {t:day+(tm&&d>=td?' '+tm:''),late:d<td}};
+  function deco(){
+    document.querySelectorAll('#panel-dash div[onclick^="openEditTask("]').forEach(row=>{
+      if(row.querySelector('.dd-lbl'))return;const id=+(row.getAttribute('onclick').match(/openEditTask\((\d+)/)||[])[1];
+      const t=tasks.find(x=>x.id===id);if(!t||!t.dueDate||t.done)return;
+      const name=[...row.children].find(c=>/flex:1/.test(c.getAttribute('style')||''));if(!name)return;
+      const L=lbl(t.dueDate);const s=document.createElement('span');s.className='dd-lbl'+(L.late?' late':'');s.textContent=L.t;name.appendChild(s);
+    })}
+  let q=false;const mo=new MutationObserver(()=>{if(q)return;q=true;requestAnimationFrame(()=>{q=false;try{deco()}catch(e){}})});
+  const start=()=>{const p=document.getElementById('panel-dash');if(p){mo.observe(p,{childList:true,subtree:true});deco()}else setTimeout(start,500)};start();
+})();
+</script>
+
 </body></html>
 <script src="native-late.js"></script>
