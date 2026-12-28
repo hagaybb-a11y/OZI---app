@@ -6124,7 +6124,7 @@ const oziPlans=()=>lsJ('ozi_plans',[]);
 function openOziFolder(){
   const u=oziLinks().driveFolder;
   if(u&&/^https:\/\/drive\.google\.com\//.test(u)){const l=document.createElement('a');l.href=u;l.target='_blank';l.rel='noopener';document.body.appendChild(l);l.click();l.remove();return}
-  showSettings();setTimeout(()=>document.getElementById('driveFolderIn')?.focus(),100);
+  setOpen='conn';showSettings();setTimeout(()=>{const d=document.getElementById('setDrive');if(d)d.open=true;document.getElementById('driveFolderIn')?.focus()},100);
   showToast('📁 הדבק בהגדרות קישור לתיקיית OZI ב־Google Drive',null);
 }
 const sheetIdOf=u=>(String(u).match(/\/d\/([A-Za-z0-9_-]{20,})/)||String(u).match(/^([A-Za-z0-9_-]{30,})$/)||[])[1]||'';
@@ -6427,7 +6427,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.141.2';
+const OZI_VER='9.142';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -6575,7 +6575,7 @@ runCalSync=async function(...a){
 OZI_TOOLS.push({name:'read_plan',description:'קורא תכנית מקושרת (גיליון Google, למשל תכנית אימונים) ומחזיר את השורות שלה: תאריך, מרחק, סוג וכו׳. בלי name מחזיר את רשימת התכניות.',
   inputSchema:{type:'object',properties:{name:{type:'string',description:'שם התכנית או חלק ממנו'},from:{type:'string',description:'YYYY-MM-DD, אופציונלי'},to:{type:'string',description:'YYYY-MM-DD, אופציונלי'}}},
   async execute(x){
-    const plans=oziPlans();if(!plans.length)return{plans:[],note:'אין תכניות מקושרות. מקשרים בהגדרות → חיבורים.'};
+    const plans=oziPlans();if(!plans.length)return{plans:[],note:'אין תכניות מקושרות. מקשרים בהגדרות ← חיבורים וגיבוי.'};
     if(!x.name)return{plans:plans.map(p=>({name:p.name,routine:tasks.find(t=>t.id===p.routineId)?.name||''}))};
     const p=plans.find(q=>q.name.includes(String(x.name))||String(x.name).includes(q.name))||plans[0];
     const res=pay(await gcall('Google Sheets','get_values',{spreadsheetId:p.sheetId,range:p.tab?`'${p.tab}'!A1:Z400`:'A1:Z400'}));
@@ -6599,7 +6599,7 @@ async function oziFiles(){
 async function mustBeOzi(id){const fs=await oziFiles();const f=fs.find(x=>x.id===id);if(!f)throw new Error('הקובץ הזה לא מקושר ל־OZI. אפשר לגשת רק לקבצים בתיקיית OZI או לתכניות מקושרות.');return f}
 OZI_TOOLS.push(
  {name:'list_files',description:'מחזיר את כל הקבצים המקושרים ל־OZI: קבצים בתיקיית OZI ב־Drive ותכניות מקושרות (id, שם, סוג).',inputSchema:{type:'object',properties:{}},
-  async execute(){const fs=await oziFiles();return fs.length?{files:fs}:{files:[],note:'אין קבצים. מגדירים תיקיית Drive בהגדרות → חיבורים.'}}},
+  async execute(){const fs=await oziFiles();return fs.length?{files:fs}:{files:[],note:'אין קבצים. מגדירים תיקיית Drive בהגדרות ← חיבורים וגיבוי.'}}},
  {name:'read_file',description:'קורא קובץ מקושר. לגיליון אפשר לתת range (למשל \'גיליון1\'!A1:Z200). לקובץ אחר מחזיר את הטקסט שלו.',
   inputSchema:{type:'object',properties:{fileId:{type:'string'},range:{type:'string'}},required:['fileId']},
   async execute(x){const f=await mustBeOzi(String(x.fileId));
@@ -6740,7 +6740,7 @@ showSettings=function(){
     `<div class="rem-st" style="font-size:var(--f11);color:var(--muted);margin:8px 0 12px">"ברירת המחדל של היומן" = מה שמוגדר בהגדרות של Google Calendar.</div>`;
   b.querySelectorAll('.rem-sel').forEach(s=>s.onchange=async()=>{
     const k=s.dataset.k;setProfile('remind',{...oziRem(),[k]:+s.value});
-    const st=b.querySelector('.rem-st');st.textContent='⏳ מעדכן את מה שכבר ביומן…';s.disabled=true;
+    const st=document.querySelector('#settingsBox .rem-st')||{};st.textContent='⏳ מעדכן את מה שכבר ביומן…';s.disabled=true;
     const n=await applyRemindersExisting(k);s.disabled=false;
     st.textContent=`✅ נשמר. עודכנו ${n} פריטים ביומן, וגם מה שייווצר מעכשיו יקבל את התזכורת הזו.`;
   });
@@ -6919,7 +6919,7 @@ const _showSettings915=showSettings;
 showSettings=function(){
   _showSettings915();
   const b=document.getElementById('setVoiceTry')?.parentElement;if(!b)return;
-  const d=document.createElement('div');d.style.marginBottom='12px';b.appendChild(d);
+  const d=document.createElement('div');d.className='oz-pron';d.style.marginBottom='12px';b.appendChild(d);
   // v9.45: you can type how to say it in English letters (Asifi); OZI turns it into Hebrew with niqqud so the Hebrew voice reads it right
   const IC_PLAY='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
   const IC_X='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -8244,7 +8244,7 @@ document.querySelectorAll('#moreSheet .more-btn, .bnav-extra button').forEach(b=
     const b=(secs[i]||[...secs].find(x=>/חיבורים/.test(x.textContent)))?.querySelector('.set-b');if(!b)return;
     const on=oziProfile().autoMail!==false;
     const d=document.createElement('label');d.style.cssText='display:flex;align-items:center;gap:10px;margin:12px 0 4px;font-size:var(--f13);cursor:pointer';
-    d.innerHTML=`<input type="checkbox" ${on?'checked':''} style="width:20px;height:20px;accent-color:var(--c1)"><span>מעבד המיילים אוטומטי: בודק מיילים חדשים כש־OZI פתוח ומציע להפוך אותם למשימות</span>`;
+    d.innerHTML=`<input type="checkbox" id="setAutoMail" ${on?'checked':''} style="width:20px;height:20px;accent-color:var(--c1)"><span>מעבד המיילים אוטומטי: בודק מיילים חדשים כש־OZI פתוח ומציע להפוך אותם למשימות</span>`;
     d.querySelector('input').onchange=e=>{setProfile('autoMail',e.target.checked);save()};
     b.appendChild(d);
   };
@@ -10483,7 +10483,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
 // v9.86.1: every list picker (select.modal-select) opens an OZI sheet with "בטל" instead of the phone's native list
 (function(){
   const st=document.createElement('style');st.textContent=`select.modal-select:not([multiple]){pointer-events:none}
-  #selSheet{position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:calc(env(safe-area-inset-top) + 8px)}
+  #selSheet{position:fixed;inset:0;z-index:10045;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding-top:calc(env(safe-area-inset-top) + 8px)}
   #selSheet .ss{background:var(--card,#fff);border-radius:20px;width:min(520px,calc(100% - 16px));max-height:calc(100dvh - 24px);display:flex;flex-direction:column;overflow:hidden}
   #selSheet .sh{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 8px;font-weight:700}
   #selSheet .sh button{border:0;background:none;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:4px 8px}
@@ -10494,10 +10494,10 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
   #selSheet .so.on i{border-color:var(--c1);box-shadow:inset 0 0 0 4px var(--card,#fff);background:var(--c1)}
   #selSheet .sc{margin:10px 16px 14px;padding:12px;border:1.5px solid var(--border,#ddd);border-radius:12px;background:none;font:inherit;font-weight:600;cursor:pointer;color:inherit}`;
   document.head.appendChild(st);
-  function labelOf(sel){const f=sel.closest('.modal-field');const l=f&&f.querySelector('.modal-label');if(l)return l.textContent.replace(/\(.*?\)/g,'').trim();
+  function labelOf(sel){if(sel.dataset.lb)return sel.dataset.lb;const f=sel.closest('.modal-field');const l=f&&f.querySelector('.modal-label');if(l)return l.textContent.replace(/\(.*?\)/g,'').trim();
     const pv=sel.previousElementSibling;return pv&&pv.classList.contains('modal-label')?pv.textContent.trim():'בחר'}
   window.oziSelOpen=function(sel){document.getElementById('selSheet')?.remove();
-    const o=document.createElement('div');o.id='selSheet';
+    const o=document.createElement('div');o.id='selSheet';o.className='mid';
     o.innerHTML=`<div class="ss"><div class="sh"><span></span><button aria-label="סגור">✕</button></div><div class="sl"></div><button class="sc">בטל</button></div>`;
     o.querySelector('.sh span').textContent=labelOf(sel);
     const L=o.querySelector('.sl');
@@ -12529,7 +12529,7 @@ ${txt.slice(0,12000)}`;
   window.oziAboutBlock=function(){
     const a=get().trim();
     let ppl='';try{ppl=(typeof PEOPLE!=='undefined'?PEOPLE:[]).filter(p=>p&&p.name).slice(0,60).map(p=>p.name+(p.note?' ('+p.note+')':'')+(p.domains&&p.domains.length&&typeof domName==='function'?' ['+p.domains.map(domName).join('/')+']':'')).join(', ')}catch(e){}
-    return `=== מה ש${oziName()} סיפר על עצמו ===\n${a||'עוד לא סיפר. אם זה עוזר, אפשר להציע לו לכתוב בהגדרות ← כללי ← "מה OZI צריך לדעת עליך".'}\n${ppl?'אנשים מוכרים: '+ppl+'\n':''}\n`;
+    return `=== מה ש${oziName()} סיפר על עצמו ===\n${a||'עוד לא סיפר. אם זה עוזר, אפשר להציע לו לכתוב בהגדרות ← הצ\'אט והקול ← "מה OZI צריך לדעת עליך".'}\n${ppl?'אנשים מוכרים: '+ppl+'\n':''}\n`;
   };
   const _ss=showSettings;showSettings=function(){
     _ss.apply(this,arguments);
@@ -12915,131 +12915,219 @@ setInterval(oziMorningCheck,10*60*1000);
 <script>
 // ══ v9.130: settings are reachable and short. A gear in the header opens them from any screen. One screen: "בסיסי" (name, look,
 // life domains, reminders, religious lifestyle on/off), "חיבורים", and a folded "מתקדם" with everything else, by section. Any section another
-// layer adds (the installed app) also lands in "מתקדם". The old "הגדרות ראשונות" checklist and 7-step wizard are gone: the short first run replaces them ══
+// layer added (the installed app) also landed in "מתקדם". The old "הגדרות ראשונות" checklist and 7-step wizard are gone: the short first run replaces them ══
 (function(){
-  const st=document.createElement('style');st.textContent=`#settingsBox .sg{border:1px solid var(--border);border-radius:14px;background:var(--s1);padding:6px 14px 14px;margin-bottom:10px}
-#settingsBox .sg-t{font-size:var(--f12);font-weight:800;color:var(--c1);margin:10px 0 4px}
-#settingsBox .sg-sub{font-size:var(--f13);font-weight:800;margin:16px 0 4px;padding-top:12px;border-top:1px solid var(--border)}
-#settingsBox .sg-sub:first-child{border-top:0;padding-top:4px;margin-top:8px}
-#settingsBox details.sg>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:44px;font-size:var(--f14);font-weight:800}
-#settingsBox details.sg>summary::-webkit-details-marker{display:none}
-#settingsBox details.sg>summary::after{content:'';margin-inline-start:auto;width:8px;height:8px;border-left:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
-#settingsBox details.sg[open]>summary::after{transform:rotate(135deg)}
-.hdr-set{width:36px;min-width:36px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}`;document.head.appendChild(st);
-  // ══ v9.131 (the user, 19.12): "page inside a page". Settings open as a short list; a row opens its own page with שמור / ביטול.
-  // Controls still apply live (as before); ביטול puts back every stored value that changed while the page was open, then returns to the list ══
+  const st=document.createElement('style');st.textContent=`.hdr-set{width:36px;min-width:36px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}`;document.head.appendChild(st);
+  // ══ v9.142 (the user, 28.12): five topics instead of ten, one look for every setting. A setting is a row: its name on the right, its value on the left.
+  // A choice opens the picker centered on the screen, a switch flips in place, rare settings are folded, long explanations are gone.
+  // The older layers still build the controls and their logic; build() only takes those controls and lays them out. A page keeps שמור / ביטול:
+  // controls apply live, ביטול puts back every stored value that changed while the page was open.
+  // window.oziSet (row builders) and the empty [data-slot] places are for the installed app (src/late.js) ══
+  const SV=(p,w)=>`<svg viewBox="0 0 24 24" width="${w||18}" height="${w||18}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+  const chev=SV('<path d="M15 6l-6 6 6 6"/>',16),back=SV('<path d="M9 6l6 6-6 6"/>'),updn=SV('<path d="M8 9.5l4-4 4 4M8 14.5l4 4 4-4"/>',15),play=SV('<path d="M8 5.5v13l10.5-6.5z"/>',16);
   const PAGES=[
-    ['profile','פרופיל','שם ומסך פתיחה'],
-    ['look','מראה','ערכת צבעים וגודל טקסט'],
-    ['chat','הצ\'אט והקול','הקול של OZI, הגייה, דוח בוקר, מה OZI יודע עליך'],
-    ['domains','תחומי חיים','התחומים, סדר העדיפויות והמטרות'],
-    ['remind','תזכורות','התראות ותזכורות לפני שגרות ומשימות'],
-    ['tasks','משימות','תמהיל המשימות הרצוי'],
-    ['conn','חיבורים','יומן, מייל, תיקייה ותכניות'],
-    ['place','מיקום וזמנים','לזמני היום'],
-    ['jewish','אורח חיים יהודי','שבת, חגים ותאריך עברי'],
-    ['data','נתונים וגיבוי','ייצוא, ייבוא וגרסה'],
+    ['general','כללי','#5E5CE6','<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>'],
+    ['domains','תחומים ויעדים','#34A853','<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'],
+    ['remind','התראות','#F2994A','<path d="M18 8.5a6 6 0 0 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 14.5 18 8.5"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/>'],
+    ['chat','הצ\'אט והקול','#0A84FF','<path d="M20.5 12a8 8 0 0 1-8.5 7.5c-1.3 0-2.6-.3-3.7-.8L3.5 20l1.4-4A7.2 7.2 0 0 1 3.5 12 8 8 0 0 1 12 4.5a8 8 0 0 1 8.5 7.5z"/>'],
+    ['account','חיבורים וגיבוי','#8E8E93','<path d="M7 18.5a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 10.5a4 4 0 0 1-.5 8z"/>'],
   ];
-  const SEC2PAGE={general:'profile',conn:'conn',domains:'domains',remind:'remind',place:'place',jewish:'jewish',data:'data'};
-  const T=(el,re)=>re.test(el.textContent||'');
-  const chev='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
-  const back='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
-  const st2=document.createElement('style');st2.textContent=`#settingsBox .sp-list{display:flex;flex-direction:column;gap:8px}
-#settingsBox .sp-row{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:10px 14px;border:1px solid var(--border);border-radius:14px;background:var(--s2);color:var(--text);font-family:inherit;text-align:right;cursor:pointer}
-#settingsBox .sp-row b{display:block;font-size:var(--f14)}#settingsBox .sp-row span{display:block;font-size:var(--f11);color:var(--muted);margin-top:2px}
-#settingsBox .sp-row .ch{margin-inline-start:auto;color:var(--muted);flex-shrink:0}
-#settingsBox .sp-page{display:none}#settingsBox.sp-in .sp-page.on{display:block}#settingsBox.sp-in .sp-list,#settingsBox.sp-in .sp-hdr0{display:none}
-#settingsBox .sp-top{display:flex;align-items:center;gap:8px;margin:0 0 10px}#settingsBox .sp-top button{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--s2);color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
-#settingsBox .sp-top div{font-size:var(--f18,19px);font-weight:900}
-#settingsBox .sp-nav{position:sticky;bottom:-26px;display:flex;gap:8px;padding:12px 0 28px;background:var(--s1);border-top:1px solid var(--border);margin-top:16px;z-index:30}
-#settingsBox .sp-nav button{min-height:48px;border-radius:12px;font-family:inherit;font-weight:800;font-size:var(--f14);cursor:pointer}
-#settingsBox .sp-nav .sv{flex:2;border:0;background:var(--c1);color:#fff}#settingsBox .sp-nav .cn{flex:1;border:1px solid var(--border2);background:var(--s2);color:var(--text)}
-#settingsBox .sp-sub{font-size:var(--f12);font-weight:800;color:var(--c1);margin:14px 0 4px}
-#settingsBox .sp-clamp{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}#settingsBox .sp-clamp.op{display:block}
-#settingsBox details.sp-hol>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700;font-size:var(--f13);color:var(--c1)}
+  const SEC2PAGE={general:'general',place:'general',jewish:'general',domains:'domains',remind:'remind',conn:'account',data:'account',native:'account'};
+  const st2=document.createElement('style');st2.textContent=`#settingsBox:not(.wz){align-items:center!important}
+#settingsBox:not(.wz)>div{background:var(--bg)!important;border-radius:20px!important;padding:0 16px!important;width:min(520px,calc(100% - 16px))!important;height:min(820px,calc(100dvh - 24px));max-height:none!important;display:flex;flex-direction:column;overflow:hidden auto!important}
+#settingsBox .sp-hdr0{padding:16px 0 10px;margin:0!important;flex:none}#settingsBox.sp-in .sp-hdr0{display:none!important}
+#settingsBox .sp-root{flex:1;display:flex;flex-direction:column}
+#settingsBox .sp-list{flex:1;display:flex;flex-direction:column;gap:14px;padding-bottom:18px}#settingsBox.sp-in .sp-list{display:none}
+#settingsBox .sp-ver{margin-top:auto;text-align:center;font-size:var(--f12);color:var(--muted)}
+#settingsBox .sp-row{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 14px;border:0;background:none;color:var(--text);font-family:inherit;text-align:right;cursor:pointer}
+#settingsBox .sp-row .tx{flex:1;min-width:0}#settingsBox .sp-row b{display:block;font-size:var(--f15);font-weight:700}
+#settingsBox .sp-row .sb{display:block;font-size:var(--f12);color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#settingsBox .sp-row .ic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}#settingsBox .sp-row .ch{color:var(--muted);flex:none;display:flex}
+#settingsBox .sp-page{display:none}#settingsBox.sp-in .sp-page.on{display:flex;flex-direction:column;flex:1}#settingsBox .sp-body{flex:1;padding-bottom:8px}
+#settingsBox .sp-top{display:flex;align-items:center;gap:10px;padding:12px 0;position:sticky;top:0;background:var(--bg);z-index:31}
+#settingsBox .sp-top button{width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:var(--s1);color:var(--text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+#settingsBox .sp-top div{font-size:var(--f18,19px);font-weight:800}
+#settingsBox .sp-nav{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 0 14px;background:var(--bg);z-index:30}
+#settingsBox .sp-nav button{min-height:46px;border-radius:12px;font-family:inherit;font-weight:700;font-size:var(--f14);cursor:pointer}
+#settingsBox .sp-nav .sv{flex:2;border:0;background:var(--c1);color:#fff}#settingsBox .sp-nav .cn{flex:1;border:1px solid var(--border2);background:var(--s1);color:var(--text)}
+#settingsBox .st-g{margin:0 0 16px}#settingsBox .st-g:empty,#settingsBox .st-g.no{display:none}
+#settingsBox .st-h{font-size:var(--f12);font-weight:700;color:var(--muted);padding:0 14px 6px}
+#settingsBox .st-c{background:var(--s1);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+#settingsBox .st-c>*+*:not(:empty),#settingsBox .st-c [data-slot]>*+*{border-top:1px solid var(--border)}#settingsBox .st-c>[data-slot]:empty{display:none}
+#settingsBox .st-n{font-size:var(--f12);color:var(--muted);line-height:1.45;padding:6px 14px 0}#settingsBox .st-c .st-n{padding:10px 14px}
+#settingsBox .st-r{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;box-sizing:border-box;border:0;background:none;color:var(--text);font-family:inherit;font-size:var(--f14);text-align:right;margin:0;font-weight:400}
+#settingsBox button.st-r,#settingsBox label.st-r,#settingsBox a.st-r{cursor:pointer;text-decoration:none}#settingsBox button.st-r:active{background:var(--s3)}
+#settingsBox .st-l{flex:1 1 auto;min-width:0;font-weight:600}#settingsBox .st-l small{display:block;font-size:var(--f12);font-weight:400;color:var(--muted);margin-top:1px;line-height:1.4}
+#settingsBox .st-v{flex:0 1 auto;max-width:62%;color:var(--muted);display:inline-flex;align-items:center;gap:5px;text-align:left}#settingsBox .st-v svg{flex:none}
+#settingsBox .st-r.link .st-l{color:var(--c1)}#settingsBox .st-r.red .st-l{color:var(--red)}
+#settingsBox .st-r input:not([type=checkbox]){border:0!important;background:none!important;box-shadow:none!important;outline:0;color:var(--text);font-family:inherit;font-size:16px;text-align:left;padding:8px 0;margin:0;min-width:0;min-height:0;flex:1 1 40%;width:auto}
+#settingsBox .st-r input[type=number]{flex:0 0 64px;background:var(--s3)!important;border-radius:9px;text-align:center;padding:8px 4px}
+#settingsBox .st-r:focus-within:not(button){background:var(--c1l)}#settingsBox .st-r:has(input[type=checkbox]):focus-within{background:none}
+#settingsBox .st-b{flex:none;min-height:38px;padding:0 14px;border-radius:19px;border:0;background:var(--c1l);color:var(--c1);font-family:inherit;font-size:var(--f13);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}#settingsBox .st-b.full{background:var(--c1);color:#fff}#settingsBox .st-b.ico{width:38px;padding:0}
+#settingsBox .st-s{flex:none;display:inline-flex;background:var(--s3);border-radius:10px;padding:3px;gap:2px}#settingsBox .st-s button{border:0;background:none;color:var(--text);min-height:34px;padding:0 12px;border-radius:8px;font-family:inherit;font-size:var(--f13);font-weight:600;cursor:pointer;white-space:nowrap}#settingsBox .st-s button.on{background:var(--c1);color:#fff}
+#settingsBox .st-f>summary{list-style:none;cursor:pointer}#settingsBox .st-f>summary::-webkit-details-marker{display:none}#settingsBox .st-f>summary .st-v svg{transition:transform .15s;transform:rotate(0)}#settingsBox .st-f[open]>summary .st-v svg{transform:rotate(-90deg)}
+#settingsBox .st-f>div{padding:0 14px 12px}#settingsBox .st-f>div.rows{padding:0;border-top:1px solid var(--border)}#settingsBox .st-f>div.rows>*+*{border-top:1px solid var(--border)}
+#settingsBox .st-t{padding:12px 14px}#settingsBox .st-t textarea{display:block;width:100%;box-sizing:border-box;margin-top:8px;border:1px solid var(--border)!important;border-radius:10px;background:var(--s3)!important;color:var(--text);font-family:inherit!important;font-size:16px;line-height:1.5;padding:10px 12px;resize:vertical}
+#settingsBox .st-bar{height:6px;border-radius:3px;background:var(--s3);overflow:hidden;margin-top:6px}#settingsBox .st-bar i{display:block;height:100%;background:var(--c1);border-radius:3px}
+#settingsBox #ordSet{margin:0!important}#settingsBox #ordSet>.modal-label,#settingsBox #ordSet>.modal-label+div,#settingsBox .oz-pron>.modal-label,#settingsBox .oz-pron>.modal-label+div,#settingsBox .oz-emo>.modal-label{display:none}
+#settingsBox #ordSet .or-row{border:0;border-radius:0;margin:0;background:none;padding:6px 14px;min-height:52px;box-sizing:border-box}#settingsBox #ordSet .or-row+.or-row{border-top:1px solid var(--border)}#settingsBox #ordSet .or-nm{font-size:var(--f14)}#settingsBox #ordSet .or-row button{border:0;background:var(--s3)}
+#settingsBox .oz-pron,#settingsBox .oz-emo{margin:0!important}
+#selSheet.mid{align-items:center;padding:12px}
 .urg-bar{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 10px 8px 6px;border:1px solid #FCA5A5;background:#FEF2F2;color:#991B1B;border-radius:12px;font-size:var(--f13);font-weight:700}.urg-bar span{flex:1}.urg-bar .go{min-height:36px;padding:0 12px;border:0;border-radius:10px;background:#DC2626;color:#fff;font-family:inherit;font-weight:700;cursor:pointer}.urg-bar .x{width:32px;height:32px;border:0;background:none;color:#991B1B;font-size:16px;cursor:pointer}#panel-today>.urg-bar{margin-top:46px}`;document.head.appendChild(st2);
+
+  // ── row builders ──
+  const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;if(tag==='button')e.type='button';return e};
+  const lab=(t,sub)=>{const l=el('span','st-l',t);if(sub){l.appendChild(el('small','',sub))}return l};
+  const row=(tag,t,sub,...ctl)=>{const r=el(tag,'st-r');r.append(lab(t,sub),...ctl.filter(Boolean));return r};
+  const S=window.oziSet={
+    group(parent,title,note){const g=el('div','st-g');if(title)g.appendChild(el('div','st-h',title));const c=el('div','st-c');g.appendChild(c);if(note)g.appendChild(el('div','st-n',note));parent.appendChild(g);return c},
+    slot(name){const d=el('div');d.dataset.slot=name;return d},
+    note:t=>el('div','st-n',t),
+    btn(t,fn,full){const b=el('button','st-b'+(full?' full':''),t);b.onclick=fn;return b},
+    row:(t,sub,...ctl)=>row('div',t,sub,...ctl),
+    // a choice: the select stays the value holder (hidden in the row), a tap opens the centered picker
+    pick(t,sel,sub,extra){const v=el('span','st-v'),tx=el('span');v.append(tx);v.insertAdjacentHTML('beforeend',updn);const b=row(extra?'div':'button',t,sub,v,extra);
+      const draw=()=>{tx.textContent=(sel.selectedOptions[0]?.text||'').replace(/\s*\(ברירת מחדל\)/,'')};
+      sel.style.display='none';sel.dataset.seg='1';sel.dataset.lb=t;b.appendChild(sel);sel.addEventListener('change',draw);draw();
+      const open=e=>{if(extra&&extra.contains(e.target)||e.target===sel)return;oziSelOpen(sel)};b.onclick=open;if(extra)b.style.cursor='pointer';return b},
+    seg(t,opts,cur,fn){const s=el('span','st-s');opts.forEach(([v,l])=>{const b=el('button',v===cur?'on':'',l);b.onclick=()=>{[...s.children].forEach(x=>x.classList.toggle('on',x===b));fn(v)};s.appendChild(b)});return row('div',t,'',s)},
+    toggle:(t,input,sub)=>row('label',t,sub,input),
+    input(t,input,unit,sub){const r=row('label',t,sub,input);if(unit)r.appendChild(el('span','',unit));return r},
+    act(t,fn,val,cls){const b=row('button',t,'',val!=null?(()=>{const v=el('span','st-v');v.append(el('span','',val));v.insertAdjacentHTML('beforeend',chev);return v})():null);b.className+=' '+(cls||(val==null?'link':''));b.onclick=fn;return b},
+    fold(t,val,rows){const d=el('details','st-f'),s=el('summary');const r=row('div',t,'',el('span','st-v'));r.lastChild.append(el('span','fv',val||''));r.lastChild.insertAdjacentHTML('beforeend',chev);s.appendChild(r);d.append(s,el('div',rows?'rows':''));d.body=d.lastChild;d.val=x=>{s.querySelector('.fv').textContent=x};return d},
+    sub(k,t){const s=document.querySelector(`#settingsBox .sp-row[data-k="${k}"] .sb`);if(s)s.textContent=t},
+  };
+
   let snap=null,curPage=null;
   const lsAll=()=>{const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k)o[k]=localStorage.getItem(k)}}catch(e){}return o};
+  // the chat model/cap and the phone's notification choices are ordinary settings, so ביטול covers them; sign-in, keys and sync state stay
+  const SKIP=k=>!/^ozi_native_(cfg|notif)$/.test(k)&&/^ozi_db_|^ozi_dev$|^ozi_drive_sync|^ozi_native|^ozi_web_/.test(k);
   function restore(){if(!snap)return;const now=lsAll();
-    Object.keys(now).forEach(k=>{if(!(k in snap)&&!/^ozi_db_|^ozi_dev$|^ozi_drive_sync|^ozi_native|^ozi_web_/.test(k))try{localStorage.removeItem(k)}catch(e){}});
-    Object.keys(snap).forEach(k=>{if(now[k]!==snap[k]&&!/^ozi_db_|^ozi_dev$|^ozi_drive_sync|^ozi_native|^ozi_web_/.test(k))try{localStorage.setItem(k,snap[k])}catch(e){}});
+    Object.keys(now).forEach(k=>{if(!(k in snap)&&!SKIP(k))try{localStorage.removeItem(k)}catch(e){}});
+    Object.keys(snap).forEach(k=>{if(now[k]!==snap[k]&&!SKIP(k))try{localStorage.setItem(k,snap[k])}catch(e){}});
     try{domains=JSON.parse(localStorage.getItem('domains')||'null')||domains}catch(e){}
     try{projects=JSON.parse(localStorage.getItem('projects')||'null')||projects}catch(e){}try{tasks=JSON.parse(localStorage.getItem('tasks')||'null')||tasks}catch(e){}
     try{if(typeof syncPeople==='function')syncPeople()}catch(e){}try{loadPlace()}catch(e){}
     try{applyTheme()}catch(e){}try{applyFs()}catch(e){}try{applyProfileUi()}catch(e){}try{save()}catch(e){}try{rerenderCurrent()}catch(e){}}
+  const keyOf=sec=>{const t=sec.querySelector('.set-h div[style*="font-weight:700"]')?.textContent||'';const f=SET_SECTIONS.find(x=>x[2]===t);return f?f[0]:''};
+  function mkPage(root,k,t){const p=el('div','sp-page');p.dataset.k=k;
+    p.innerHTML=`<div class="sp-top"><button class="bk" aria-label="חזרה">${back}</button><div></div></div><div class="sp-body"></div><div class="sp-nav"><button class="cn">ביטול</button><button class="sv">שמור</button></div>`;
+    p.querySelector('.sp-top div').textContent=t;root.appendChild(p);
+    p.querySelector(':scope > .sp-top .bk').onclick=()=>cancel();p.querySelector(':scope > .sp-nav .cn').onclick=()=>cancel();
+    p.querySelector(':scope > .sp-nav .sv').onclick=()=>{snap=null;closePage();try{save()}catch(e){}try{rerenderCurrent()}catch(e){}showToast('נשמר',null);
+      document.getElementById('settingsBox')?.remove();setOpen=null;showSettings();const c=document.getElementById('settingsBox')?.firstElementChild;if(c)c.scrollTop=listTop};
+    return p.querySelector('.sp-body')}
+  function mkRow(card,k,t,col,ic){const b=el('button','sp-row');b.dataset.k=k;b.innerHTML=`<span class="ic" style="background:${col||'#8E8E93'}">${SV(ic||'<circle cx="12" cy="12" r="8"/>',20)}</span><span class="tx"><b></b><span class="sb"></span></span><span class="ch">${chev}</span>`;
+    b.querySelector('b').textContent=t;b.onclick=()=>openPage(k);card.appendChild(b)}
+  // controls the layout below takes by itself. Anything else a layer puts in a section still shows, under "עוד" on that section's page
+  const KNOWN='#setName,#setStart,#setTheme,#setFs,#setVoice,#mixSet,#oziAbout,#setMorning,#ordSet,#goalSet,#setJewish,#xlsxBtn,#setImport,#setAutoMail,#driveFolderIn,#planList,#alDef,.rem-sel,#placeTxt,.oz-dn,[onclick*="usePhoneLocation"],[onclick*="exportData"],[onclick*="toggleEdit"],[onclick*="showMailTriage"],[onclick*="openOziFolder"],[onchange*="toggleHolidayPreset"],a[href*="calendar.google.com"],a[href*="docs.google.com/spreadsheets"]';
+
   function build(){
     const box=document.getElementById('settingsBox');if(!box||box.classList.contains('wz'))return;
     const card=box.firstElementChild;if(!card||card.querySelector('.sp-root'))return;
     const secs=[...card.querySelectorAll('.set-sec')];if(!secs.length)return;
-    const want=setOpen;
-    const root=document.createElement('div');root.className='sp-root';
-    const list=document.createElement('div');list.className='sp-list';root.appendChild(list);
-    const page={};
-    PAGES.forEach(([k,t])=>{const p=document.createElement('div');p.className='sp-page';p.dataset.k=k;
-      p.innerHTML=`<div class="sp-top"><button class="bk" aria-label="חזרה">${back}</button><div>${t}</div></div><div class="sp-body${k==='conn'?' sg-conn':''}${k==='remind'?' sg-remind':''}"></div><div class="sp-nav"><button class="cn">ביטול</button><button class="sv">שמור</button></div>`;
-      root.appendChild(p);page[k]=p.querySelector('.sp-body')});
-    const titleOf=sec=>sec.querySelector('.set-h div[style*="font-weight:700"]')?.textContent||'';
-    const keyOf=sec=>{const f=SET_SECTIONS.find(x=>x[2]===titleOf(sec));return f?f[0]:''};
-    const sub=(k,t)=>{const h=document.createElement('div');h.className='sp-sub';h.textContent=t;page[k].appendChild(h)};
-    secs.forEach(sec=>{const k=keyOf(sec);const kids=[...(sec.querySelector('.set-b')?.children||[])];
-      if(k==='general'){
-        kids.filter(n=>n.tagName==='BUTTON'&&/הגדרות ראשונות|שלב אחרי שלב/.test(n.textContent)).forEach(n=>n.remove());
-        kids.forEach(n=>{if(!n.parentNode||n.tagName==='BUTTON'&&!n.isConnected)return;
-          const dn=n.querySelector?.('.oz-dn');if(dn)page.remind.appendChild(dn);
-          if(T(n,/^\s*(🎨\s*)?(ערכת צבעים|🔠?\s*גודל טקסט)/))page.look.appendChild(n);
-          else if(n.querySelector?.('#setVoiceTry')||T(n,/הקול של OZI|קצב דיבור/))page.chat.appendChild(n);
-          else if(n.id==='mixSet'||n.querySelector?.('#mixSet'))page.tasks.appendChild(n);
-          else if(n.querySelector?.('#oziAbout')||T(n,/דוח בוקר/))page.chat.appendChild(n);
-          else page.profile.appendChild(n)});
-      }else if(SEC2PAGE[k]){kids.forEach(n=>page[SEC2PAGE[k]].appendChild(n))}
-      else{ // a section added by another layer: its own page
-        const nk='x'+PAGES.length;const t=(sec.querySelector('.set-h')?.textContent||'עוד').trim().slice(0,30);PAGES.push([nk,t,'']);
-        const p=document.createElement('div');p.className='sp-page';p.dataset.k=nk;p.innerHTML=`<div class="sp-top"><button class="bk" aria-label="חזרה">${back}</button><div></div></div><div class="sp-body"></div><div class="sp-nav"><button class="cn">ביטול</button><button class="sv">שמור</button></div>`;
-        p.querySelector('.sp-top div').textContent=t;root.appendChild(p);page[nk]=p.querySelector('.sp-body');kids.forEach(n=>page[nk].appendChild(n))}
+    const want=setOpen,root=el('div','sp-root'),list=el('div','sp-list'),lc=el('div','st-c'),hold=el('div'),page={},extra=[];
+    root.append(list);list.append(lc);hold.style.display='none';root.append(hold);
+    PAGES.forEach(([k,t,c,ic])=>{page[k]=mkPage(root,k,t);mkRow(lc,k,t,c,ic)});
+    secs.forEach(sec=>{const k=keyOf(sec),kids=[...(sec.querySelector('.set-b')?.children||[])];
+      if(SEC2PAGE[k])kids.forEach(n=>{
+        const setup=n.tagName==='BUTTON'&&/הגדרות ראשונות|שלב אחרי שלב/.test(n.textContent);
+        if(!setup&&!n.matches(KNOWN)&&!n.querySelector(KNOWN)&&!n.classList.contains('oz-seg')&&(n.matches('input,select,textarea,button,a')||n.querySelector('input,select,textarea,button,a')))extra.push([SEC2PAGE[k],n]);
+        hold.appendChild(n)});
+      else if(kids.length){const nk='x'+Math.random().toString(36).slice(2,7),t=(sec.querySelector('.set-h')?.textContent||'עוד').trim().slice(0,30);page[nk]=mkPage(root,nk,t);kids.forEach(n=>page[nk].appendChild(n));mkRow(lc,nk,t)}
       sec.remove()});
-    // rows: only pages that have something
-    PAGES.forEach(([k,t,s])=>{if(!page[k]||!page[k].children.length)return;
-      const b=document.createElement('button');b.className='sp-row';b.dataset.k=k;b.innerHTML=`<div><b></b><span></span></div><span class="ch">${chev}</span>`;
-      b.querySelector('b').textContent=t;b.querySelector('div span').textContent=s;b.onclick=()=>openPage(k);list.appendChild(b)});
+    hold.querySelectorAll('.oz-seg').forEach(x=>x.remove()); // the old pill buttons: these choices are picker rows now
     const wrap=card.children[1];if(wrap)wrap.replaceWith(root);else card.appendChild(root);
     card.firstElementChild?.classList.add('sp-hdr0');
-    root.querySelectorAll('.sp-page').forEach(p=>{
-      p.querySelector(':scope > .sp-top .bk').onclick=()=>cancel();p.querySelector(':scope > .sp-nav .cn').onclick=()=>cancel();
-      p.querySelector(':scope > .sp-nav .sv').onclick=()=>{snap=null;closePage();try{save()}catch(e){}try{rerenderCurrent()}catch(e){}showToast('נשמר',null)}});
-    // v9.131.6: small fixes. The domains page showed the domains twice (the order list and chips): the chips go. In the installed app the
-    // note about the page's permission menu does not apply. The Jewish switch says what it turns on
-    try{const dc=[...page.domains.children].find(n=>n.tagName==='DIV'&&!n.id&&n.querySelector('span')&&!/סדר|הוספה, שינוי/.test(n.textContent||''));if(dc&&page.domains.querySelector('#ordSet'))dc.remove()}catch(e){}
-    try{if(localStorage.getItem('ozi_native')!=null)[...page.conn.children].forEach(n=>{if(/מאושרים בתפריט ההרשאות/.test(n.textContent||''))n.remove()})}catch(e){}
-    try{const jl=page.jewish.querySelector('label');const w=jl&&[...jl.querySelectorAll('*'),jl].find(x=>[...x.childNodes].some(c=>c.nodeType===3&&/להפעיל את המודול/.test(c.textContent)));if(w)[...w.childNodes].forEach(c=>{if(c.nodeType===3&&/להפעיל את המודול/.test(c.textContent))c.textContent=c.textContent.replace('להפעיל את המודול','שבת, חגים ותאריך עברי')})}catch(e){}
-    // v9.132 (the user: "הכל"): the dream reminder sits at the end of reminders; in the installed app the "official app" note goes;
-    // holidays fold behind one row and switch on together with the Jewish lifestyle (only when none is on); long help texts fold to one line (tap opens)
-    try{const dn=page.remind.querySelector('.oz-dn');if(dn)page.remind.appendChild(dn)}catch(e){}
-    try{if(localStorage.getItem('ozi_native')!=null)page.remind.querySelectorAll('div').forEach(d=>{[...d.childNodes].forEach(c=>{if(c.nodeType===3&&/יופעל באפליקציה הרשמית/.test(c.textContent))c.textContent=c.textContent.replace(/\s*יופעל באפליקציה הרשמית\.?/,'')})})}catch(e){}
-    try{const hs=[...page.jewish.children].find(n=>n.querySelector?.('input[onchange*="toggleHolidayPreset"]'));if(hs){
-      const boxes=()=>[...hs.querySelectorAll('input[type=checkbox]')],cnt=()=>boxes().filter(b=>b.checked).length;
-      const det=document.createElement('details');det.className='sp-hol';det.innerHTML='<summary></summary>';const sm=det.firstChild;const upd=()=>{sm.textContent=`חגים שנתיים: ${cnt()} מתוך ${boxes().length} פעילים`};upd();
-      const hid=hs.style.display==='none';hs.style.maxHeight='none';hs.style.marginTop='0';hs.style.display='';[...hs.children].forEach(c=>{if(c.classList?.contains('modal-label'))c.remove()});
-      hs.before(det);det.appendChild(hs);if(hid)det.style.display='none';hs.addEventListener('change',()=>setTimeout(upd,0));
-      const jw=page.jewish.querySelector('#setJewish');if(jw)jw.addEventListener('change',()=>{hs.style.display='';det.style.display=jw.checked?'':'none';
-        if(jw.checked&&!cnt()){boxes().forEach(cb=>{cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))});upd();showToast('החגים נוספו כפרויקטים שנתיים',null)}})}}catch(e){}
-    try{root.querySelectorAll('.sp-body').forEach(b=>b.querySelectorAll('div').forEach(d=>{if(d.closest('.sp-clamp')||d.querySelector('input,select,button,textarea,label,div,svg'))return;if((d.textContent||'').trim().length<90)return;d.classList.add('sp-clamp');d.title='הקש להרחבה';d.addEventListener('click',()=>d.classList.toggle('op'))}))}catch(e){}
+    const $=s=>hold.querySelector(s),part=(n,f)=>{try{f()}catch(e){try{oziLogErr('settings-'+n,e)}catch(_){}}};
+    const pr=oziProfile(),inApp=(()=>{try{return localStorage.getItem('ozi_native')!=null||!!window.OZI_NATIVE}catch(e){return false}})();
+
+    part('general',()=>{
+      const g=S.group(page.general);const nm=$('#setName');nm.placeholder='השם שלך';g.append(S.input('שם',nm),S.pick('מסך פתיחה',$('#setStart')));
+      const l=S.group(page.general,'מראה במכשיר הזה');const th=$('#setTheme'),fs=$('#setFs');const cur=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
+      l.append(S.seg('ערכת צבעים',[['','בהירה'],['dark','כהה']],cur('ozi_theme')==='dark'?'dark':'',v=>th.querySelector(`[data-t="${v}"]`).click()),
+        S.seg('גודל טקסט',[['','רגיל'],['l','גדול'],['xl','ענק']],cur('ozi_fs'),v=>fs.querySelector(`[data-fs="${v}"]`).click()));
+      const p=S.group(page.general,'מיקום ואורח חיים');let pl=null;try{pl=lsGetM('ozi_place',null)}catch(e){}
+      const z=tzeitFor(new Date());
+      p.append(S.row('מיקום',(pl?'לפי המכשיר, עודכן '+new Date(pl.at).toLocaleDateString('he-IL'):'לפי אזור הזמן')+(jewishOn()&&z?` · צאת הכוכבים ${hhmm(z)}`:''),pl?S.btn('אפס',()=>resetPlace()):null,S.btn('עדכן',()=>usePhoneLocation())));
+      const jw=$('#setJewish');p.append(S.toggle('אורח חיים יהודי',jw,'תאריך עברי, שבת וחגים'));
+      const hs=[...hold.children].find(n=>n.querySelector?.('input[onchange*="toggleHolidayPreset"]'));
+      if(hs){const boxes=()=>[...hs.querySelectorAll('input[type=checkbox]')],cnt=()=>boxes().filter(b=>b.checked).length;
+        const f=S.fold('חגים שנתיים');const upd=()=>f.val(cnt()+' מתוך '+boxes().length);upd();
+        [...hs.children].forEach(c=>{if(!c.querySelector?.('input')&&c.tagName!=='LABEL')c.remove()});
+        hs.style.cssText='display:block;margin:0';f.body.appendChild(hs);f.style.display=jw.checked?'':'none';p.append(f);
+        hs.addEventListener('change',()=>setTimeout(upd,0));
+        jw.addEventListener('change',()=>{hs.style.display='block';f.style.display=jw.checked?'':'none';
+          if(jw.checked&&!cnt()){boxes().forEach(cb=>{cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))});upd();showToast('החגים נוספו כפרויקטים שנתיים',null)}})}
+      S.sub('general',[pr.name,cur('ozi_theme')==='dark'?'ערכה כהה':'ערכה בהירה',jw.checked?'אורח חיים יהודי':''].filter(Boolean).join(' · '))});
+
+    part('domains',()=>{
+      const g=S.group(page.domains,'סדר העדיפויות','בין משימות דחופות באותה מידה, OZI יציע קודם מהתחום הגבוה יותר.');g.append($('#ordSet'));
+      g.append(S.act('עריכת תחומים',()=>{document.getElementById('settingsBox').remove();go('dash');if(!editMode)toggleEdit()}));
+      const v=S.group(page.domains,'יעדים');const gb=$('#goalSet button');v.append(S.act('תמונת ההצלחה שלי',()=>gb.click(),''));
+      const m=S.group(page.domains,'תמהיל המשימות הרצוי');const R=$('#mxR'),rv=el('span','');rv.append(R,'%');R.style.fontWeight='600';
+      m.append(S.input('דחופות',$('#mxU'),'%'),S.input('חשובות',$('#mxI'),'%'),S.row('רגילות','',rv));
+      S.sub('domains',domains.filter(d=>d.id!=='wishlist').length+' תחומים, סדר עדיפויות ותמהיל משימות')});
+
+    part('remind',()=>{
+      const top=S.group(page.remind);top.append(S.slot('phone'));
+      const AL=(id)=>{const s=$(id);[...s.options].forEach(o=>{if(o.value==='none')o.text='ללא'});return s};
+      const r=S.group(page.remind,'שגרות');r.append(S.pick('סוג ההתראה',AL('#alDefR')),S.slot('when-routine'));
+      const t=S.group(page.remind,'משימות','אפשר לבחור אחרת לכל פריט בטופס שלו.'+(jewishOn()?' בשבת ובחג שעון מעורר הופך לצליל אחד.':''));t.append(S.pick('סוג ההתראה',AL('#alDef')),S.slot('when-task'));
+      const s=S.group(page.remind,'צלילים');const pv=(sel,n)=>{const b=S.btn('',()=>oziPlaySound(sel.value,n));b.classList.add('ico');b.innerHTML=play;b.setAttribute('aria-label','השמע');return b};
+      const a=$('#alSndA'),b=$('#alSndR');s.append(S.pick('שעון מעורר',a,'',pv(a,2)),S.pick('תזכורת',b,'',pv(b,1)),S.pick('נודניק',$('#alSnz')));
+      const o=S.group(page.remind,'נוספות');o.append(S.slot('daily'),S.pick('תזכורת להגשים חלום',$('.oz-dn select')));
+      const f=S.fold('תזכורות של Google Calendar','',true);const c=S.group(page.remind);c.append(f);
+      hold.querySelectorAll('.rem-sel').forEach(x=>f.body.append(S.pick(REM_KINDS.find(k=>k[0]===x.dataset.k)?.[1]||'',x)));
+      const rs=$('.rem-st');if(rs){rs.style.cssText='';rs.className='rem-st st-n';rs.textContent='נשלחות מאפליקציית היומן, בנוסף להתראות של OZI. כדי לא לקבל פעמיים, בחר "בלי תזכורת".';f.body.append(rs)}
+      c.append(S.slot('trouble'));
+      if(!inApp)page.remind.prepend(S.note('ההתראות של OZI עצמו פועלות באפליקציה בטלפון.'));
+      const nm=v=>({alarm:'שעון מעורר',reminder:'תזכורת',none:'ללא'})[v];S.sub('remind',`שגרות: ${nm($2('#alDefR').value)} · משימות: ${nm($2('#alDef').value)}`)});
+
+    part('chat',()=>{
+      page.chat.append(S.slot('claude'));
+      const k=S.group(page.chat,'היכרות');const ab=el('div','st-t'),ta=$('#oziAbout');ta.rows=4;ta.removeAttribute('style');ab.append(lab('מה OZI צריך לדעת עליך'),ta);k.append(ab);
+      const m=S.group(page.chat,'דוח בוקר');m.append(S.toggle('סקירת היום בפתיחה הראשונה',$('#setMorning')),S.pick('החל מהשעה',$('#setMorningFrom')));
+      const v=S.group(page.chat,'קול');v.append(S.pick('הקול של OZI',$('#setVoice')),S.pick('קצב דיבור',$('#setRate')),S.act('השמע דוגמה',()=>$('#setVoiceTry').click()));
+      const no=$('#setVoiceNo');if(no){no.className='st-n';no.style.cssText='display:none';v.append(no)}
+      const pn=$('.oz-pron'),em=$('.oz-emo');if(pn){let n=0;try{n=Object.keys(oziPron()).length}catch(e){}const f=S.fold('הגיית מילים',n?String(n):'');f.body.append(pn);v.append(f)}
+      if(em){const f=S.fold('קיצורי אימוג\'י');f.body.append(em);v.append(f)}
+      S.sub('chat','קול, דוח בוקר ומה OZI יודע עליך')});
+
+    part('account',()=>{
+      const g=S.group(page.account,'Google');g.append(S.slot('google'));
+      const n=Object.keys(typeof calLinks!=='undefined'?calLinks:{}).length;
+      g.append(S.act('Google Calendar',()=>window.open('https://calendar.google.com/calendar/r/day','_blank','noopener'),n?n+' פריטים מסונכרנים':'עוד לא סונכרן'),S.toggle('משימות מהמייל',$('#setAutoMail'),'OZI מציע משימות ממיילים חדשים'));
+      const f=S.group(page.account,'קבצים');const di=$('#driveFolderIn'),d=S.fold('תיקיית Drive',oziLinks().driveFolder?'מוגדרת':'לא מוגדרת');
+      d.id='setDrive';const dr=el('div');dr.style.cssText='display:flex;gap:8px;align-items:center';dr.append(di,S.btn('שמור',()=>{saveDriveFolder();d.val(oziLinks().driveFolder?'מוגדרת':'לא מוגדרת')}));if(oziLinks().driveFolder)dr.append(S.btn('פתח',()=>openOziFolder()));d.body.append(dr);
+      const pl=$('#planList'),np=pl.parentNode.querySelector('details'),q=S.fold('תכניות שמתעדכנות ביומן',oziPlans().length?String(oziPlans().length):'');q.body.append(S.note('גיליון Google עם עמודת תאריך, למשל תכנית אימונים, שמעדכן שגרה ביומן.'),pl,np);q.body.firstChild.style.padding='0 0 8px';f.append(d,q);
+      const sh=$('a[href*="docs.google.com/spreadsheets"]:not(#planList a)');if(sh&&OZI_SHEET){const r=sh.closest('div[style*="border-top"]')||sh.parentNode;r.style.padding='10px 14px';f.append(r)}
+      const b=S.group(page.account,'גיבוי');b.append(S.act('ייצוא לאקסל',()=>oziExportXlsx()),S.act('שמירת קובץ גיבוי',()=>exportData()),S.act('שחזור מקובץ גיבוי',()=>document.getElementById('setImport').click()));
+      page.account.append(S.slot('app'));
+      S.sub('account','Google, קבצים וגיבוי')});
+
+    extra.forEach(([k,n])=>{let g=page[k].querySelector('.st-more');if(!g){g=S.group(page[k],'עוד');g.classList.add('st-more')}const w=el('div','st-t');w.append(n);g.append(w)});
+    // a row group with only empty places (outside the installed app) does not show
+    const tidy=()=>root.querySelectorAll('.st-g').forEach(g=>{const c=g.querySelector('.st-c');g.classList.toggle('no',![...c.children].some(x=>!(x.dataset.slot&&!x.children.length)))});tidy();S.tidy=tidy;
+    list.appendChild(el('div','sp-ver','OZI '+OZI_VER));
     if(want&&(SEC2PAGE[want]||page[want]))openPage(SEC2PAGE[want]||want);
   }
+  const $2=s=>document.querySelector('#settingsBox '+s);
   let listTop=0;
-  function openPage(k){const box=document.getElementById('settingsBox');if(!box)return;snap=lsAll();if(!curPage)listTop=box.firstElementChild.scrollTop;curPage=k;
+  function openPage(k,keep){const box=document.getElementById('settingsBox');if(!box)return;if(!keep){snap=lsAll();if(!curPage)listTop=box.firstElementChild.scrollTop}curPage=k;
     box.classList.add('sp-in');box.querySelectorAll('.sp-page').forEach(p=>p.classList.toggle('on',p.dataset.k===k));box.firstElementChild.scrollTop=0}
   function closePage(){const box=document.getElementById('settingsBox');curPage=null;setOpen=null;if(!box)return;box.classList.remove('sp-in');box.querySelectorAll('.sp-page').forEach(p=>p.classList.remove('on'));box.firstElementChild.scrollTop=listTop}
   function cancel(){const had=snap&&JSON.stringify(snap)!==JSON.stringify(lsAll());restore();snap=null;
     if(had){setOpen=null;document.getElementById('settingsBox')?.remove();showSettings()}else closePage()}
-  // late layers: a .set-sec added after the build gets a page too; anything added straight into the card goes into the open page or the list
-  function sweep(){const box=document.getElementById('settingsBox');const card=box?.firstElementChild;const root=card?.querySelector('.sp-root');if(!root)return;
-    [...card.querySelectorAll('.set-sec')].forEach(sec=>{const t=(sec.querySelector('.set-h')?.textContent||'עוד').trim().slice(0,30);const nk='x'+Math.random().toString(36).slice(2,7);
-      const p=document.createElement('div');p.className='sp-page';p.dataset.k=nk;p.innerHTML=`<div class="sp-top"><button class="bk" aria-label="חזרה">${back}</button><div></div></div><div class="sp-body"></div><div class="sp-nav"><button class="cn">ביטול</button><button class="sv">שמור</button></div>`;
-      p.querySelector('.sp-top div').textContent=t;const body=p.querySelector('.sp-body');[...(sec.querySelector('.set-b')?.children||sec.children)].forEach(n=>{if(!n.classList?.contains('set-h'))body.appendChild(n)});
-      root.appendChild(p);sec.remove();
-      p.querySelector(':scope > .sp-top .bk').onclick=()=>cancel();p.querySelector(':scope > .sp-nav .cn').onclick=()=>cancel();p.querySelector(':scope > .sp-nav .sv').onclick=()=>{snap=null;closePage();try{save()}catch(e){}showToast('נשמר',null)};
-      const b=document.createElement('button');b.className='sp-row';b.innerHTML=`<div><b></b><span></span></div><span class="ch">${chev}</span>`;b.querySelector('b').textContent=t;b.onclick=()=>openPage(nk);root.querySelector('.sp-list').appendChild(b)})}
-  const _ss=showSettings;showSettings=function(){const r=_ss.apply(this,arguments);try{build()}catch(e){try{oziLogErr('settings',e)}catch(_){}}
+  // a .set-sec another layer adds after the build gets its own page too
+  function sweep(){const card=document.getElementById('settingsBox')?.firstElementChild,root=card?.querySelector('.sp-root');if(!root)return;
+    [...card.querySelectorAll('.set-sec')].forEach(sec=>{const t=(sec.querySelector('.set-h')?.textContent||'עוד').trim().slice(0,30),k='x'+Math.random().toString(36).slice(2,7),body=mkPage(root,k,t);
+      [...(sec.querySelector('.set-b')?.children||sec.children)].forEach(n=>{if(!n.classList?.contains('set-h'))body.appendChild(n)});sec.remove();mkRow(root.querySelector('.sp-list .st-c'),k,t)})}
+  // a redraw while a page is open (location updated, a plan removed) comes back to that page, at the same place, and ביטול still covers the whole visit
+  const _ss=showSettings;showSettings=function(){const b0=document.getElementById('settingsBox'),keep=b0&&curPage&&b0.classList.contains('sp-in')?{k:curPage,top:b0.firstElementChild.scrollTop}:null;
+    if(!keep){curPage=null;snap=null}else setOpen=null;
+    const r=_ss.apply(this,arguments);try{build()}catch(e){try{oziLogErr('settings',e)}catch(_){}}
+    if(keep){openPage(keep.k,true);const c=document.getElementById('settingsBox')?.firstElementChild;if(c)c.scrollTop=keep.top}
     queueMicrotask(()=>{try{sweep()}catch(e){}});setTimeout(()=>{try{sweep()}catch(e){}},400);return r};
   // Android back / the overlay's own close: an open page cancels first
   document.addEventListener('click',e=>{const box=document.getElementById('settingsBox');if(box&&e.target===box&&snap){restore();snap=null}},true);
@@ -13239,10 +13327,10 @@ setInterval(oziMorningCheck,10*60*1000);
   const s=oziSample;const f=async function(...a){try{return await s.apply(this,a)}catch(e){if(e&&e.code==='rate_limited'){window._oziLimit={msg:String(e.message||''),at:Date.now()};try{oziLogErr('chat-limit',e.message||'rate_limited')}catch(x){}}throw e}};
   Object.assign(f,s);oziSample=f;})(0);
 window.oziLimitText=function(m){m=String(m||'');
-  if(/תקרה/.test(m))return m+'\nאפשר לראות כמה נוצל ולשנות את התקרה בהגדרות ← חיבורים ← אפליקציה בטלפון.';
+  if(/תקרה/.test(m))return m+'\nאפשר לראות כמה נוצל ולשנות את התקרה בהגדרות ← הצ\'אט והקול.';
   if(/יתרה|credit|billing/i.test(m))return 'נגמרה היתרה בחשבון Claude שלך, לכן הצ\'אט לא עונה.\nאפשר להטעין יתרה ב־platform.claude.com ← Billing, ואז לנסות שוב.';
   if(/עמוס|429|529|overload/i.test(m))return 'Claude עמוס כרגע או שנשלחו הרבה בקשות בזמן קצר. זה זמני: נסה שוב בעוד דקה.';
-  if(window.OZI_NATIVE)return 'Claude דחה את הבקשה בגלל מגבלת שימוש'+(m?' ('+m+')':'')+'. נסה שוב בעוד דקה. אם זה חוזר, בדוק את התקרה בהגדרות ← חיבורים ← אפליקציה בטלפון.';
+  if(window.OZI_NATIVE)return 'Claude דחה את הבקשה בגלל מגבלת שימוש'+(m?' ('+m+')':'')+'. נסה שוב בעוד דקה. אם זה חוזר, בדוק את התקרה בהגדרות ← הצ\'אט והקול.';
   return 'הגעת למגבלת השימוש של חשבון Claude שלך (לא של OZI). היא מתאפסת לבד אחרי כמה שעות. אפשר לראות מתי ב־claude.ai ← Settings ← Usage.'};
 (function(){const _am=addMsg;addMsg=function(txt,role,...r){
   if(role==='ai'&&typeof txt==='string'&&/הגעת למגבלת השימוש, נסה (שוב )?מאוחר יותר\./.test(txt)){const L=window._oziLimit;txt=txt.replace(/הגעת למגבלת השימוש, נסה (שוב )?מאוחר יותר\./,oziLimitText(L&&Date.now()-L.at<60000?L.msg:''))}
@@ -13395,6 +13483,25 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
     if(ch){lsSet('cal_links',calLinks);save();try{rerenderCurrent()}catch(e){}try{oziLogErr('oneoff-rt-fix','fixed '+ch)}catch(e){}}
     if(found===IDS.length)setProfile('oneoffRt1227fix',Date.now())};
   (async()=>{try{await oziDbReady}catch(e){}setTimeout(fix,45000)})();
+})();
+</script>
+<script>
+// ══ v9.141.3 one-time data change (the user 2026-12-28, not a feature; delete this block once done): the half-marathon plan is dropped. "ריצה" becomes "אימון בוקר" Sun–Fri 05:00–06:30, "חדר כושר" and "נסיעה לריצה ארוכה" are removed with their series, and the plan sheet is unlinked. Runs once, in the installed app only ══
+(function(){
+  const FLAG='oneoffGym1228',RUN='mfcq3rhg3156t57lefjis8qpso',GYM='ego96st0g8vcksvagtmn3dchuc',DRV='oph86h31maljg6t8ghgc38c2gk',SHEET='1q3OX3C8R3iENzV2RHabSNyAbZm7b3UrLDfxlT3updlc';
+  const byLink=(sid,nm)=>{const k=Object.keys(calLinks).find(k=>k[0]==='r'&&calLinks[k]&&calLinks[k].eventId===sid);return tasks.find(x=>x.priority==='routine'&&(k?'r'+x.id===k:x.name===nm))};
+  const run=async()=>{if(typeof oziMcp==='undefined'||!oziMcp||/claude|anthropic/i.test(location.hostname)||oziProfile()[FLAG])return;
+    try{
+      const plans=oziPlans(),left=plans.filter(p=>p.sheetId!==SHEET&&p.routineId!==378);if(left.length!==plans.length)lsJset('ozi_plans',left);
+      let ch=0;const r=byLink(RUN,'ריצה');
+      if(r&&r.name!=='אימון בוקר'){ // another device may have done it already: then the old series is gone and this one leaves it
+        let alive=true;try{const q=pay(await gcall(GCAL,'get_event',{eventId:RUN}));const s=q.event||q;if(s.status==='cancelled')alive=false}catch(e){if(/404|not ?found|deleted|410/i.test(String(e&&e.message||e)))alive=false}
+        if(alive){r.name='אימון בוקר';r.notes='';r.routine={...r.routine,freq:'daily',time:'05:00',duration:90,days:[0,1,2,3,4,5]};ch++}}
+      for(const [sid,nm] of [[GYM,'חדר כושר'],[DRV,'נסיעה לריצה ארוכה']]){const t=byLink(sid,nm);if(!t)continue;const lk=calLinks['r'+t.id];if(lk)lk.autoDelete=true;tasks.splice(tasks.indexOf(t),1);ch++}
+      if(ch){lsSet('cal_links',calLinks);save();try{rerenderCurrent()}catch(e){}showToast('🏋️ אימון בוקר א׳–ו׳ 05:00 במקום הריצה וחדר הכושר',null);try{oziLogErr('oneoff-gym','changed '+ch)}catch(e){}}
+      setProfile(FLAG,Date.now());
+    }catch(e){try{oziLogErr('oneoff-gym',e)}catch(x){}}};
+  (async()=>{try{await oziDbReady}catch(e){}setTimeout(run,50000)})();
 })();
 </script>
 <script>
