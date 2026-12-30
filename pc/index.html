@@ -6373,7 +6373,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.144.7';
+const OZI_VER='9.145';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -9414,12 +9414,14 @@ body.oz-dragging,body.oz-dragging *{-webkit-user-select:none!important;user-sele
 // ══ v9.67–9.68: alert per timed item, two toggle buttons in the form: שעון מעורר (rings until stopped) and תזכורת (one sound). Off = no alert. Settings → תזכורות: which one new items start with, and a sound for each, with a preview. Saved now (t.alert, profile.alertDefault/alarmSound/remindSound); the ringing itself turns on in the official app ══
 (function(){
   const AL_NAME={alarm:'שעון מעורר',reminder:'תזכורת',none:'ללא התראה'};
-  // v9.138: every routine is an alarm clock unless chosen otherwise, with a 5-minute snooze that doesn't move it in the calendar. Tasks keep their own default.
+  // v9.138: every routine is an alarm clock unless chosen otherwise, with a 5-minute snooze that doesn't move it in the calendar. Tasks: the same since v9.145.
   // t.alert is kept only when it differs from the default, so changing the default in settings changes everything not chosen by hand
-  window.oziAlertDefault=isR=>{try{const p=oziProfile();return isR?(p.alertDefaultR||'alarm'):(p.alertDefault||'reminder')}catch(e){return isR?'alarm':'reminder'}};
+  window.oziAlertDefault=isR=>{try{const p=oziProfile();return isR?(p.alertDefaultR||'alarm'):(p.alertDefault||'alarm')}catch(e){return 'alarm'}};
   window.oziAlertOf=t=>t&&t.alert&&t.alert!=='default'?t.alert:oziAlertDefault(t?.priority==='routine');
   // until now the form stored "reminder" on every routine it saved, chosen or not: once, let those follow the new default
   (async()=>{try{await oziDbReady}catch(e){}try{if(oziProfile().alarmRtV)return;let n=0;tasks.forEach(t=>{if(t.priority==='routine'&&t.alert==='reminder'){delete t.alert;n++}});setProfile('alarmRtV',1);save();if(n)rerenderCurrent()}catch(e){oziLogErr('alarm-mig',e)}})();
+  // v9.145: an alarm clock for everything with an hour, so that each can be postponed when it rings. Once: the defaults saved until now, and "reminder" that the form stored on tasks, chosen or not
+  (async()=>{try{await oziDbReady}catch(e){}try{if(oziProfile().alarmAllV)return;let n=0;tasks.forEach(t=>{if(t.priority!=='routine'&&t.alert==='reminder'){delete t.alert;n++}});setProfile('alertDefault','alarm');setProfile('alertDefaultR','alarm');setProfile('alarmAllV',1);save();if(n)rerenderCurrent()}catch(e){oziLogErr('alarm-all',e)}})();
   const IC={alarm:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2M5 4L2 7M19 4l3 3"/></svg>',
     reminder:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4l2-2zM10 21h4"/></svg>',
     none:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4l2-2zM10 21h4M3 3l18 18"/></svg>'};
@@ -13047,6 +13049,7 @@ setInterval(oziMorningCheck,10*60*1000);
       const AL=(id)=>{const s=$(id);[...s.options].forEach(o=>{if(o.value==='none')o.text='ללא'});return s};
       const r=S.group(page.remind,'שגרות'+where);r.append(S.pick('סוג ההתראה',AL('#alDefR')),S.slot('when-routine'));
       const t=S.group(page.remind,'משימות'+where);t.append(S.pick('סוג ההתראה',AL('#alDef')),S.slot('when-task'));
+      S.group(page.remind,'אירועים מהיומן').append(S.slot('when-event'));
       const s=S.group(page.remind,'צלילים');const pv=(sel,n)=>{const b=S.btn('',()=>oziPlaySound(sel.value,n));b.classList.add('ico');b.innerHTML=play;b.setAttribute('aria-label','השמע');return b};
       const a=$('#alSndA'),b=$('#alSndR');s.append(S.pick('שעון מעורר',a,pv(a,2)),S.pick('תזכורת',b,pv(b,1)),S.pick('נודניק',$('#alSnz')));
       const m=S.group(page.remind,'דוח בוקר');m.append(S.toggle('סקירת היום בפתיחה הראשונה',$('#setMorning')),S.pick('החל מהשעה',$('#setMorningFrom')),S.slot('morning'));
