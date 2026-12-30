@@ -6262,7 +6262,7 @@ renderRoutines=function(){
   <div style="display:flex;gap:4px;background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:3px;margin-bottom:10px">${seg('freq','לפי תדירות')}${seg('domain','לפי תחום')}</div>`;
   let groups;
   if(routineView==='domain'){
-    groups=domains.map(d=>({key:'d_'+d.id,label:d.name,icon:`<span style="color:${d.color};display:flex">${domIcon(d,16)}</span>`,items:routines.filter(t=>t.domain===d.id).sort((a,b)=>(R_RANK[a.routine.freq]??9)-(R_RANK[b.routine.freq]??9)||rCompare(a,b))}));
+    groups=domains.map(d=>({key:'d_'+d.id,label:d.name,icon:`<span style="color:${d.color};display:flex">${domIcon(d,16)}</span>`,items:routines.filter(t=>t.domain===d.id).sort((a,b)=>{const on=x=>typeof oziRtActive==='function'&&oziRtActive(x)?0:1;return on(a)-on(b)||rMin(a)-rMin(b)||rCompare(a,b)})}));
   }else{
     // v9.63: 3+ days a week = יומי (faded on days it doesn't run), up to 2 = שבועי, every 2 weeks to monthly = חודשי, then חצי שנתי, שנתי
     groups=R_GROUPS.map(([k,l])=>({key:'f_'+k,label:l,icon:'🔁',items:routines.filter(t=>rGroupKey(t)===k)}));
@@ -6373,7 +6373,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.144.6';
+const OZI_VER='9.144.7';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -13834,7 +13834,7 @@ window.oziDueCmp=(a,b)=>{const x=a&&a.dueDate?String(a.dueDate):'',y=b&&b.dueDat
 (function(){
   const endMin=t=>{const d=ymd(new Date());const tm=t.moveTo&&dPart(t.moveTo.to)===d?tPart(t.moveTo.to):(t.routine&&t.routine.time)||'';const m=String(tm).match(/^(\d{1,2}):(\d{2})/);if(!m)return null;return +m[1]*60+(+m[2])+(+(t.routine&&t.routine.duration)||30)};
   window.oziRtPast=t=>{try{const s=typeof oziRtState==='function'?oziRtState(t):'';if(s==='mv')return false;if(s==='ok'||s==='no')return true;const e=endMin(t);if(e==null)return false;const n=new Date();return n.getHours()*60+n.getMinutes()>=e}catch(e){return false}};
-  const strike=h=>h.replace(/(<div style="font-size:var\(--f13\);font-weight:500;)([^"]*)(">)/,(m,a,b,c)=>/line-through/.test(b)?m:a+b+'text-decoration:line-through;color:var(--muted)'+c);
+  const strike=h=>h.replace(/(<div style="font-size:var\(--f13\);font-weight:500;)([^"]*)(">)/,(m,a,b,c)=>/line-through/.test(b)?m:a+b+(b&&!/;\s*$/.test(b)?';':'')+'text-decoration:line-through;color:var(--muted)'+c);
   const _rr=routineRow;routineRow=function(t,showDom){let h=_rr(t,showDom);try{
     if(!t||!t.routine||isReminderRoutine(t))return h;const d=ymd(new Date());
     if(t.calSkip&&t.calSkip[d]&&!(t.moveTo&&dPart(t.moveTo.to)===d)){
