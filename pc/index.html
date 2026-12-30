@@ -3334,7 +3334,7 @@ function renderDash() {
             // v9.110: today's state on the Domains list: not today = faded; time passed and not marked = orange hour
             let rOff=false,rLate=false,rMiss=false;try{const _d=ymd(new Date()),_mv=t.moveTo&&String(t.moveTo.to).slice(0,10)===_d;const _on=_mv||routinesForDay(new Date()).includes(t);
               if(_mv)timeStr=String(t.moveTo.to).slice(11,16);let _lg=(t.rlog||{})[_d];if(_lg==='moved'){if(_mv)_lg='';else rOff=true}
-              if(_lg==='miss'){rMiss=true;isDone=false}
+              if(_lg==='miss'){rMiss=true} // v9.144.5: not done is struck too, like Today
               if(!_on&&!isDone)rOff=true;else if(_on&&!isDone&&!_lg&&timeStr){const _e=new Date(_d+'T'+timeStr+':00');_e.setMinutes(_e.getMinutes()+Math.max(5,+t.routine?.duration||30));rLate=_e<new Date()}}catch(e){}
             html += `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);${rOff?'opacity:.42':''}" onclick="openEditTask(${t.id});event.stopPropagation()">
               <div style="font-size:var(--f11);font-weight:${rLate?'800':'600'};color:${rLate?'#d97706':'var(--muted)'};width:36px;text-align:center;flex-shrink:0"${rLate?' title="הזמן עבר ולא סומן"':''}>${timeStr}</div>
@@ -6373,7 +6373,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.144.3';
+const OZI_VER='9.144.6';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -10553,6 +10553,7 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
   .ls-row:focus-within{background:var(--s2)}
   .ls-in{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:var(--f15);color:inherit;padding:10px 4px;outline:none}
   .ls-row.dn .ls-in{text-decoration:line-through;color:var(--muted)}
+  textarea.ls-in{resize:none;overflow:hidden;display:block;line-height:1.4;font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
   .ls-c{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--border2,#bbb);background:none;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;padding:0}
   .ls-row.dn .ls-c{background:var(--c1);border-color:var(--c1)}
   .ls-row.h{margin-top:14px;border-bottom:2px solid var(--c1l,#e9e3ff)}
@@ -10609,13 +10610,15 @@ label>.day-cb{position:absolute;opacity:0;pointer-events:none;width:1px;height:1
     l.items.forEach((x,i)=>{
       if(x.h){if(needGhost(i)&&(i>0||hasH))h+=ghost(i);sub=lv(x)===2;
         h+=`<div class="ls-row h${sub?' h2':''}" data-i="${i}"><span class="ls-g" aria-label="גרור">${IC.grip}</span><input class="ls-in" value="${esc(x.t)}" placeholder="${sub?'שם קטגוריית המשנה':'שם הקטגוריה'}" enterkeyhint="done"><button class="ls-ok" onmousedown="event.preventDefault()" onclick="document.activeElement?.blur()" aria-label="שמור">${IC.chk}</button><button class="ls-ib" onclick="lsRowMenu(event,${i})" aria-label="אפשרויות">${IC.dots}</button></div>`}
-      else h+=`<div class="ls-row${x.done?' dn':''}${sub?' ind':''}" data-i="${i}"><span class="ls-g" aria-label="גרור">${IC.grip}</span><button class="ls-c" onclick="lsTog(${i})" aria-label="סמן">${x.done?IC.chk:''}</button><input class="ls-in" value="${esc(x.t)}" placeholder="פריט" enterkeyhint="next"><span class="ls-q${(x.q||1)>1?' on':''}"><button onclick="lsQ(${i},1,this)" aria-label="יותר">+</button><b>${x.q||1}</b><button onclick="lsQ(${i},-1,this)" aria-label="פחות" ${(x.q||1)<=1?'disabled':''}>−</button></span><button class="ls-ib" onclick="lsRowMenu(event,${i})" aria-label="אפשרויות">${IC.dots}</button></div>`});
+      else h+=`<div class="ls-row${x.done?' dn':''}${sub?' ind':''}" data-i="${i}"><span class="ls-g" aria-label="גרור">${IC.grip}</span><button class="ls-c" onclick="lsTog(${i})" aria-label="סמן">${x.done?IC.chk:''}</button><textarea class="ls-in" rows="1" placeholder="פריט" enterkeyhint="next">${esc(x.t)}</textarea><span class="ls-q${(x.q||1)>1?' on':''}"><button onclick="lsQ(${i},1,this)" aria-label="יותר">+</button><b>${x.q||1}</b><button onclick="lsQ(${i},-1,this)" aria-label="פחות" ${(x.q||1)<=1?'disabled':''}>−</button></span><button class="ls-ib" onclick="lsRowMenu(event,${i})" aria-label="אפשרויות">${IC.dots}</button></div>`});
     h+=ghost(l.items.length);
     h+=`</div><div class="ls-add"><button onclick="lsAdd(true)">+ קטגוריה</button></div>`;
     el.innerHTML=h;
     const t=document.getElementById('lsTitle');t.oninput=()=>{l.name=t.value;touch()};
     el.querySelectorAll('#lsRows .ls-row').forEach(r=>{const i=+r.dataset.i,inp=r.querySelector('.ls-in');
-      inp.oninput=()=>{const x=l.items[i];let v=inp.value;if(!x.h&&/^#\s?/.test(v)&&v.length>1){x.h=true;x.t=v.replace(/^#\s?/,'');touch();draw(i);return}x.t=v;touch()};
+      // v9.144.4: a long item wraps to the next line instead of being cut at the quantity buttons
+      const fz=()=>{if(inp.tagName!=='TEXTAREA')return;inp.style.height='auto';inp.style.height=inp.scrollHeight+'px'};requestAnimationFrame(fz);
+      inp.oninput=()=>{if(inp.tagName==='TEXTAREA'&&inp.value.includes('\n'))inp.value=inp.value.replace(/\n/g,' ');fz();const x=l.items[i];let v=inp.value;if(!x.h&&/^#\s?/.test(v)&&v.length>1){x.h=true;x.t=v.replace(/^#\s?/,'');touch();draw(i);return}x.t=v;touch()};
       inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();let n=r.nextElementSibling;while(n&&!n.classList.contains('ls-gh')&&!(n.classList.contains('h')))n=n.nextElementSibling;
           if(n&&n.classList.contains('ls-gh')){const gi=n.querySelector('input');gi.focus();gi.scrollIntoView({block:'nearest'})}else ins(i+1,false)}
         else if(e.key==='Backspace'&&!inp.value){e.preventDefault();l.items.splice(i,1);touch();draw(Math.max(0,i-1))}}});
@@ -13557,7 +13560,7 @@ if(typeof quickAddRule==='function'){const _q=quickAddRule;quickAddRule=function
     const t=tasks.find(x=>x.id===id);
     // v9.144.2: "done" is the same as ✓ on Today. It only put the routine to sleep before, so one moved within the day (logged "moved") still looked open
     if(k!=='t'&&t&&act==='done'&&t.priority==='routine'&&t.routine?.time&&typeof oziRt==='function'&&typeof oziRtState==='function'){
-      t.missDay=tdy();finish(id);if(oziRtState(t)!=='ok')oziRt(id,'done');else save();return}
+      t.missDay=tdy();finish(id);const _dd=t.moveTo&&dPart(t.moveTo.to)===tdy()?t.moveTo.from:tdy();if((t.rlog||{})[_dd]!=='done')oziRt(id,'done');else save();return} // v9.144.6: a routine only asleep (no mark for the day) is marked for real, so every screen shows it
     if(k==='t'||!t||act==='done'||act==='later'||!t.routine?.time||typeof oziRtMoveOnce!=='function')return _ma.apply(this,arguments);
     const v=target(t,act);if(!v||!/T\d\d:\d\d/.test(v))return _ma.apply(this,arguments);
     const today=tdy(),from=(t.moveTo&&t.moveTo.from)||today,day=dPart(v);
@@ -13817,13 +13820,37 @@ window.oziDueCmp=(a,b)=>{const x=a&&a.dueDate?String(a.dueDate):'',y=b&&b.dueDat
 <script>
 // ══ v9.144.3 (the user 2026-12-28: "a routine whose time has passed, that I didn't postpone, gets a line even if I didn't mark it; it shows which routine is next"). Today: a routine is struck through once its end time passed (a routine moved to today counts by its new hour), or once it is marked done or not done. Its buttons stay, so it can still be marked afterwards. A routine moved away is not struck ══
 (function(){
-  const st=document.createElement('style');st.textContent='.task-item.rt-past .task-name.task-name{text-decoration:line-through!important;color:var(--muted)}';document.head.appendChild(st);
+  const st=document.createElement('style');st.textContent='.task-item.rt-gone .task-name.task-name{text-decoration:line-through!important;color:var(--muted)}';document.head.appendChild(st);
   const endMin=t=>{const d=ymd(new Date());const tm=t.moveTo&&dPart(t.moveTo.to)===d?tPart(t.moveTo.to):(t.routine&&t.routine.time)||'';const m=String(tm).match(/^(\d{1,2}):(\d{2})/);if(!m)return null;return +m[1]*60+(+m[2])+(+(t.routine&&t.routine.duration)||30)};
   const past=t=>{try{const s=typeof oziRtState==='function'?oziRtState(t):'';if(s==='mv')return false;if(s==='ok'||s==='no')return true;const e=endMin(t);if(e==null)return false;const n=new Date();return n.getHours()*60+n.getMinutes()>=e}catch(e){return false}};
-  const _tr=todayRow;todayRow=function(t,o={}){let h=_tr(t,o);if(o&&o.routine&&t&&t.priority==='routine'&&past(t))h=h.replace(/class="task-item ([^"]*)"/,'class="task-item $1 rt-past"');return h};
+  const _tr=todayRow;todayRow=function(t,o={}){let h=_tr(t,o);if(o&&o.routine&&t&&t.priority==='routine'&&past(t))h=h.replace(/class="task-item ([^"]*)"/,'class="task-item $1 rt-gone"');return h};
   // the line appears by itself when a routine's time ends while Today is open
   let sig='';setInterval(()=>{try{const p=document.getElementById('panel-today');if(!p||!p.classList.contains('on')||document.querySelector('.modal-overlay.open,#mvSheet,#settingsBox'))return;
     const s=routinesForDay(new Date()).filter(past).map(t=>t.id).join(',');if(sig&&s!==sig)renderToday();sig=s}catch(e){}},60000);
+})();
+</script>
+<script>
+// ══ v9.144.5 (the user 2026-12-29: on the Routines screen, by domain, routines that passed today showed no line and no status). The Routines screen and the Domains lists now use Today's rule (v9.144.3): a routine due today is struck through once its end time passed or once it is marked. A routine whose occurrence today was deleted in Google Calendar says so and is faded, instead of losing its buttons silently ══
+(function(){
+  const endMin=t=>{const d=ymd(new Date());const tm=t.moveTo&&dPart(t.moveTo.to)===d?tPart(t.moveTo.to):(t.routine&&t.routine.time)||'';const m=String(tm).match(/^(\d{1,2}):(\d{2})/);if(!m)return null;return +m[1]*60+(+m[2])+(+(t.routine&&t.routine.duration)||30)};
+  window.oziRtPast=t=>{try{const s=typeof oziRtState==='function'?oziRtState(t):'';if(s==='mv')return false;if(s==='ok'||s==='no')return true;const e=endMin(t);if(e==null)return false;const n=new Date();return n.getHours()*60+n.getMinutes()>=e}catch(e){return false}};
+  const strike=h=>h.replace(/(<div style="font-size:var\(--f13\);font-weight:500;)([^"]*)(">)/,(m,a,b,c)=>/line-through/.test(b)?m:a+b+'text-decoration:line-through;color:var(--muted)'+c);
+  const _rr=routineRow;routineRow=function(t,showDom){let h=_rr(t,showDom);try{
+    if(!t||!t.routine||isReminderRoutine(t))return h;const d=ymd(new Date());
+    if(t.calSkip&&t.calSkip[d]&&!(t.moveTo&&dPart(t.moveTo.to)===d)){
+      h=h.replace(/(<div style="font-size:var\(--f10\);color:var\(--muted2\);margin-top:2px;line-height:1\.5">[\s\S]*?)(<\/div>)/,'$1 · בוטל היום ביומן$2');
+      if(!h.includes('opacity:.45'))h=h.replace('cursor:pointer;','cursor:pointer;opacity:.45;');return h}
+    if(typeof oziRtActive==='function'&&oziRtActive(t)&&oziRtPast(t))h=strike(h);
+  }catch(e){}return h};
+  // every place that asks "is it done?" (Domains lists, Routines screen) gets the same answer for a routine due today
+  const _ds=oziDoneShown;oziDoneShown=function(t){try{if(t&&t.priority==='routine'&&t.routine&&!isReminderRoutine(t)&&typeof oziRtActive==='function'&&oziRtActive(t))return oziRtPast(t)}catch(e){}return _ds(t)};
+  // "היומן שלי" (day view): the title of an OZI routine's row gets the same line
+  const dayStrike=()=>{const o=document.getElementById('dayOverlay');if(!o||!o.classList.contains('open')||!/היום שלי · היום/.test(o.querySelector('.modal')?.textContent||''))return;
+    const rs=tasks.filter(x=>x.priority==='routine'&&x.routine);
+    o.querySelectorAll('.wk .row').forEach(r=>{const el=r.children[1];const eid=r.dataset.eid||'';if(!el||!eid)return;
+      const t=rs.find(x=>{const L=(typeof calLinks!=='undefined'&&calLinks['r'+x.id])||{};return L.eventId&&(eid===L.eventId||eid.startsWith(L.eventId+'_'))});if(!t)return;
+      const on=!!(oziRtActive(t)&&oziRtPast(t));if(on!==(el.dataset.gone==='1')){el.dataset.gone=on?'1':'';el.style.textDecoration=on?'line-through':''}})};
+  let dq=0;new MutationObserver(()=>{if(dq)return;dq=requestAnimationFrame(()=>{dq=0;try{dayStrike()}catch(e){}})}).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
 
