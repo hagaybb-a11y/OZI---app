@@ -4519,7 +4519,7 @@ function setDbStatus(err){
 function applyDbValue(k,v,at){
   let merged=false;
   try{const local=localStorage.getItem(k);if(local!=null&&local!==v){
-    const m=MERGE_KEYS.includes(k)?oziMergeArr(k,local,v,at):k==='ozi_tdel'?oziMergeDel(local,v):v;
+    const m=MERGE_KEYS.includes(k)?oziMergeArr(k,local,v,at):(k==='ozi_tdel'||k==='conflicts_seen')?oziMergeDel(local,v):v; // v9.145.1: answers to overlap cards merge between devices (newest-wins dropped them)
     if(m!==v){v=m;merged=true}}}catch(e){}
   if(merged)setTimeout(()=>{dbMeta[k]=Date.now();saveDbMeta();scheduleDbWrite(k)},0);
   dbApplying=true;
@@ -4578,7 +4578,7 @@ const oziDbReady=(async()=>{
     for(const k of ['ozi_tdel',...DB_KEYS.filter(x=>x!=='ozi_tdel')]){ // v9.143.3: deletions first, so an item another device deleted is not merged back from this device's old copy
       const r=remote[k];let local=null;try{local=localStorage.getItem(k)}catch(e){}
       if(!r){if(local!=null){dbMeta[k]=dbMeta[k]||Date.now();writeDbKey(k)}continue}
-      if(!useLocal&&!firstSync&&local!=null&&(MERGE_KEYS.includes(k)||k==='ozi_tdel')){if(r.v!==local)applyDbValue(k,r.v,r.at);else dbMeta[k]=r.at;continue}
+      if(!useLocal&&!firstSync&&local!=null&&(MERGE_KEYS.includes(k)||k==='ozi_tdel'||k==='conflicts_seen')){if(r.v!==local)applyDbValue(k,r.v,r.at);else dbMeta[k]=r.at;continue}
       if(useLocal||(!firstSync&&(dbMeta[k]||0)>r.at)){if(local!=null){dbMeta[k]=Date.now();writeDbKey(k)}}
       else if(r.v!==local)applyDbValue(k,r.v,r.at);
       else{dbMeta[k]=r.at}
@@ -4593,7 +4593,7 @@ const oziDbReady=(async()=>{
       if(s.metadata.hasPendingWrites)return;
       const vals=dbValuesFrom(s.docs);let changed=false;
       for(const [k,r] of Object.entries(vals).sort((a,b)=>(b[0]==='ozi_tdel')-(a[0]==='ozi_tdel'))){ // v9.143.3: deletions first
-        if(r.dev===dbDev||(r.at<=(dbMeta[k]||0)&&!MERGE_KEYS.includes(k)&&k!=='ozi_tdel'))continue;
+        if(r.dev===dbDev||(r.at<=(dbMeta[k]||0)&&!MERGE_KEYS.includes(k)&&k!=='ozi_tdel'&&k!=='conflicts_seen'))continue;
         let local=null;try{local=localStorage.getItem(k)}catch(e){}
         if(r.v!==local){applyDbValue(k,r.v,r.at);changed=true}else{dbMeta[k]=r.at;saveDbMeta()}
       }
@@ -5634,6 +5634,7 @@ function freeSlot(ev,dayEvents){
 async function scanConflicts(force){
   if(!oziMcp||conflictBusy||document.getElementById('conflictBox'))return;
   if(!force&&Date.now()-lastConflictScan<30*60000)return;
+  try{await (window.oziDbFresh?window.oziDbFresh():0)}catch(e){}if(conflictBusy||document.getElementById('conflictBox'))return; // v9.145.1: read the other device's answers first
   conflictBusy=true;lastConflictScan=Date.now();
   try{
     const from=new Date(),to=new Date(Date.now()+7*DAY_MS);
@@ -6373,7 +6374,7 @@ showSettings=function(){
     <input type="file" id="setImport" accept=".json" style="display:none" onchange="importData(event)">
     <div style="font-size:var(--f11);color:var(--muted2)">OZI גרסה ${OZI_VER}</div>`;
 };
-const OZI_VER='9.145';
+const OZI_VER='9.145.1';
 // v9.21.1: any choice in the "עוד" sheet closes it
 document.getElementById('moreSheet')?.addEventListener('click',e=>{if(e.target.closest('.more-btn'))setTimeout(()=>toggleMore(false),0)});
 // header: no clock, no gear, no version; date without the year; sync status only on a problem
@@ -6495,8 +6496,10 @@ async function dedupeRoutineSeries(force){
     if(e.created&&Date.now()-Date.parse(e.created)<48*3600e3)continue; // v9.136.4: a series made in the last 48h may belong to another device whose link hasn't reached this one yet
     if(!/^נוצר מ־OZI · שגרה/.test(String(e.description||'')))continue;
     if(!names.has(e.summary))continue;
+    // v9.145.1 (the user 31.12: the רמב"ם series vanished): a device with an old link deleted the series the other device linked. A leftover is deleted only when the routine's own linked series is really there
+    {const rt=names.get(e.summary),own=rt&&calLinks['r'+rt.id];if(!own||!own.eventId||own.goneAt||!evs.some(x=>x.recurringEventId===own.eventId))continue}
     gone.add(sid);
-    try{await gcall(GCAL,'delete_event',{eventId:sid,notificationLevel:'NONE'})}catch(x){oziLogErr('dedupe',x)}
+    try{await gcall(GCAL,'delete_event',{eventId:sid,notificationLevel:'NONE'});oziLogErr('dedupe-del',e.summary+' '+sid)}catch(x){oziLogErr('dedupe',x)}
   }
   if(gone.size)oziLogErr('dedupe-info','removed '+gone.size+' leftover series');
   // recurring-task reminders (all-day "🔁 name"): keep only the one OZI links to
